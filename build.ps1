@@ -100,15 +100,15 @@ $asmName = [System.Reflection.AssemblyName]::GetAssemblyName((Join-Path $bin "Li
 $common = @("-d", "Version=$version", "-d", "BinDir=$bin", "-d", "ResourcesDir=$resources", "-d", "RootDir=$root",
             "-d", "InstallerDir=$(Join-Path $root 'installer')", "-d", "RedistDir=$redist", "-d", "AssemblyFullName=$asmName")
 
-Step "Building MSI"
-$msi = Join-Path $dist "LiveWebPresenter-$version.msi"
-# x64 package: writes both registry views explicitly (64-bit and Wow6432Node) for 64- and 32-bit Office.
-Run wix (@("build", (Join-Path $root "installer\Package.wxs"), "-ext", "WixToolset.UI.wixext", "-arch", "x64", "-o", $msi) + $common)
-Sign-Files @($msi)
+# Two variants: per user (no admin rights) and all users (machine-wide, needs admin rights).
+$variants = @(
+    @{ Scope = "perUser";    Msi = "LiveWebPresenter-$version.msi";          Setup = "LiveWebPresenter-Setup-$version.exe";          Offline = "LiveWebPresenter-Setup-Offline-$version.exe" },
+    @{ Scope = "perMachine"; Msi = "LiveWebPresenter-AllUsers-$version.msi"; Setup = "LiveWebPresenter-AllUsers-Setup-$version.exe"; Offline = "LiveWebPresenter-AllUsers-Setup-Offline-$version.exe" }
+)
 
-function Build-Bundle([string]$output, [string]$offlineFlag) {
+function Build-Bundle([string]$output, [string]$msiPath, [string]$scope, [string]$offlineFlag) {
     Run wix (@("build", (Join-Path $root "installer\Bundle.wxs"), "-ext", "WixToolset.BootstrapperApplications.wixext", "-ext", "WixToolset.Util.wixext",
-              "-d", "MsiPath=$msi", "-d", "Offline=$offlineFlag", "-arch", "x86", "-o", $output) + $common)
+              "-d", "MsiPath=$msiPath", "-d", "Scope=$scope", "-d", "Offline=$offlineFlag", "-arch", "x86", "-o", $output) + $common)
     if ($CertificateThumbprint) {
         # Burn bundles are signed in two steps: the engine first, then the whole bundle.
         $engine = Join-Path $env:TEMP ("lwp-engine-" + [guid]::NewGuid().ToString("N") + ".exe")
@@ -120,18 +120,23 @@ function Build-Bundle([string]$output, [string]$offlineFlag) {
     }
 }
 
-Step "Building Setup.exe (online WebView2 bootstrapper)"
-Build-Bundle (Join-Path $dist "LiveWebPresenter-Setup-$version.exe") "0"
-
 if ($Offline) {
-    Step "Building offline Setup.exe"
     foreach ($f in "MicrosoftEdgeWebView2RuntimeInstallerX64.exe", "MicrosoftEdgeWebView2RuntimeInstallerX86.exe") {
         $p = Join-Path $redist $f
         if (-not (Test-Path $p)) { throw "Offline build needs $f in installer\redist (download it from https://developer.microsoft.com/microsoft-edge/webview2/ - Evergreen Standalone Installer)." }
         $s = Get-AuthenticodeSignature $p
         if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "$f is not validly signed by Microsoft." }
     }
-    Build-Bundle (Join-Path $dist "LiveWebPresenter-Setup-Offline-$version.exe") "1"
+}
+
+foreach ($v in $variants) {
+    Step "Building $($v.Scope) MSI and Setup.exe"
+    $msi = Join-Path $dist $v.Msi
+    # x64 package: writes both registry views explicitly (64-bit and Wow6432Node) for 64- and 32-bit Office.
+    Run wix (@("build", (Join-Path $root "installer\Package.wxs"), "-ext", "WixToolset.UI.wixext", "-arch", "x64", "-d", "Scope=$($v.Scope)", "-o", $msi) + $common)
+    Sign-Files @($msi)
+    Build-Bundle (Join-Path $dist $v.Setup) $msi $v.Scope "0"
+    if ($Offline) { Build-Bundle (Join-Path $dist $v.Offline) $msi $v.Scope "1" }
 }
 
 Get-ChildItem $dist -Filter "*.wixpdb" | Remove-Item -Force

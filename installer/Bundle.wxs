@@ -7,8 +7,19 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
-  <Bundle Name="LiveWeb Presenter" Manufacturer="LiveWeb Presenter Project" Version="$(var.Version)"
-          UpgradeCode="7C4E1B2A-9D3F-4A5E-B6C8-2F1E0D9C8B7A" IconSourceFile="$(var.ResourcesDir)\AppIcon.ico">
+  <?ifndef Scope ?><?define Scope = "perUser" ?><?endif?>
+  <?if $(var.Scope) = "perMachine" ?>
+    <!-- All users: one UAC prompt; WebView2 Runtime installed machine-wide when missing. -->
+    <?define BundleName = "LiveWeb Presenter (all users)" ?>
+    <?define BundleUpgradeCode = "4A7C9E1B-3D5F-4B6A-8C2E-0F1D3B5A7C92" ?>
+    <?define WebView2PerMachine = "yes" ?>
+  <?else?>
+    <?define BundleName = "LiveWeb Presenter" ?>
+    <?define BundleUpgradeCode = "7C4E1B2A-9D3F-4A5E-B6C8-2F1E0D9C8B7A" ?>
+    <?define WebView2PerMachine = "no" ?>
+  <?endif?>
+  <Bundle Name="$(var.BundleName)" Manufacturer="LiveWeb Presenter Project" Version="$(var.Version)"
+          UpgradeCode="$(var.BundleUpgradeCode)" IconSourceFile="$(var.ResourcesDir)\AppIcon.ico">
     <BootstrapperApplication>
       <bal:WixStandardBootstrapperApplication Theme="rtfLicense" LicenseFile="$(var.InstallerDir)\License.rtf"
           LogoFile="$(var.ResourcesDir)\Icons\app_64.png" ShowVersion="yes" SuppressOptionsUI="yes" />
@@ -29,17 +40,17 @@
     <Chain>
       <?if $(var.Offline) = "1" ?>
       <!-- Offline: Microsoft's standalone runtime installers, chosen by Windows architecture. -->
-      <ExePackage Id="WebView2RuntimeX64" DisplayName="Microsoft Edge WebView2 Runtime (x64)" PerMachine="no" Permanent="yes" Vital="yes"
+      <ExePackage Id="WebView2RuntimeX64" DisplayName="Microsoft Edge WebView2 Runtime (x64)" PerMachine="$(var.WebView2PerMachine)" Permanent="yes" Vital="yes"
                   InstallArguments="/silent /install" InstallCondition="VersionNT64" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
         <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebView2RuntimeInstallerX64.exe" />
       </ExePackage>
-      <ExePackage Id="WebView2RuntimeX86" DisplayName="Microsoft Edge WebView2 Runtime (x86)" PerMachine="no" Permanent="yes" Vital="yes"
+      <ExePackage Id="WebView2RuntimeX86" DisplayName="Microsoft Edge WebView2 Runtime (x86)" PerMachine="$(var.WebView2PerMachine)" Permanent="yes" Vital="yes"
                   InstallArguments="/silent /install" InstallCondition="NOT VersionNT64" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
         <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebView2RuntimeInstallerX86.exe" />
       </ExePackage>
       <?else?>
       <!-- Online: Microsoft's small Evergreen bootstrapper downloads the runtime when needed. -->
-      <ExePackage Id="WebView2Runtime" DisplayName="Microsoft Edge WebView2 Runtime" PerMachine="no" Permanent="yes" Vital="yes"
+      <ExePackage Id="WebView2Runtime" DisplayName="Microsoft Edge WebView2 Runtime" PerMachine="$(var.WebView2PerMachine)" Permanent="yes" Vital="yes"
                   InstallArguments="/silent /install" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
         <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebview2Setup.exe" />
       </ExePackage>

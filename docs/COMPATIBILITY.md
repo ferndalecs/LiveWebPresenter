@@ -21,6 +21,13 @@ and the add-in uses only object-model members available since PowerPoint 2010
 PowerPoint; the matching native `WebView2Loader.dll` is chosen at run time, and the installer
 registers both registry views. 32-bit PowerPoint was not available for testing.
 
+## Installation scope
+
+| Installer | Status |
+|---|---|
+| Per user (HKCU, no admin) | Tested (install, uninstall, reinstall, Setup.exe) |
+| All users (HKLM, Program Files, admin) | Tested on this PC incl. elevated PowerPoint; a second user account not tested |
+
 ## Windows
 
 | Windows | Status |

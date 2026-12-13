@@ -20,7 +20,7 @@ LiveWeb tab → Insert Web Page → paste an address → Insert → resize → S
 - Every web page object keeps its own settings in the presentation (`.pptx`, `.pptm`, `.ppsx`). Without the add-in, the slide shows a preview picture that links to the site.
 - Friendly errors with Retry / Open in browser / Show saved preview, and automatic recovery from browser crashes.
 - Security: sign-ins stay in your Windows profile, never in the file; warnings for addresses that contain tokens; trust prompt for presentations from others; unsafe schemes, downloads and external-app links blocked by default.
-- Per-user installer, no administrator rights needed, installs WebView2 when missing.
+- Installers for all users of a PC (admin) or for one user (no admin rights); both install WebView2 when missing.
 
 ## Supported
 

@@ -87,12 +87,13 @@ https://developer.microsoft.com/microsoft-edge/webview2/ and save as
 `.\build.ps1 -Offline`. The build checks both files are signed by Microsoft. Microsoft permits
 redistributing the WebView2 Runtime installers with applications under its WebView2 distribution terms.
 
-## Per-machine deployment (IT)
+## Installer variants
 
-The shipped MSI is per user. For machines where every user needs the add-in, the same registry
-values can be written under `HKLM\Software\Classes\(Wow6432Node\)CLSID` and
-`HKLM\Software\Microsoft\Office\PowerPoint\Addins` (LoadBehavior 3) with files under Program Files;
-this requires an elevated, per-machine MSI that is not included in this version.
+`installer\Package.wxs` and `installer\Bundle.wxs` build two variants from one source, selected with
+`-d Scope=perUser|perMachine` (build.ps1 builds both). perMachine installs to Program Files and writes
+`HKLM\Software\Classes\(Wow6432Node\)CLSID` plus the add-in key in both HKLM views
+(`Software\…\PowerPoint\Addins` for 64-bit Office, `Software\WOW6432Node\…` for 32-bit Office), with its own
+UpgradeCode and component GUIDs. Keep both variants' GUIDs unchanged between releases.
 
 ## Releasing a new version
 

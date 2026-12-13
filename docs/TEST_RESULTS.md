@@ -101,6 +101,18 @@ Windowed run, `run-integration.cmd`: **22 passed, 0 failed, 2 skipped**.
 | `Setup.exe /quiet` install, Apps entry with repair/uninstall, `Setup.exe /uninstall` | **Pass** |
 | Setup.exe installing the WebView2 Runtime when missing | **Not tested** (runtime already present; the bundle detected it and skipped the step) |
 
+### All-users installer (this PC switched to it)
+
+| Check | Result |
+|---|---|
+| `LiveWebPresenter-AllUsers-Setup-1.0.0.exe /passive` (elevated) | **Pass** (exit 0) |
+| Files in `C:\Program Files\LiveWeb Presenter` (10) | **Pass** |
+| HKLM COM registration (64- and 32-bit views) and add-in key for 64- and 32-bit Office (LoadBehavior 3) | **Pass** |
+| Normal (unelevated) PowerPoint loads it; live page in a slide show (smoke test) | **Pass** |
+| PowerPoint started **as administrator** loads it (impossible with the per-user install) | **Pass** |
+| Previous per-user install removed via its registered uninstaller; all-users install unaffected | **Pass** |
+| Second Windows user account on the same PC | **Not tested** (no second account available) |
+
 ### Problems found by integration testing and fixed
 
 | Problem | Cause | Fix |
