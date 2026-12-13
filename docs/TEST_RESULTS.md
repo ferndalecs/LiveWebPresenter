@@ -101,6 +101,16 @@ Windowed run, `run-integration.cmd`: **22 passed, 0 failed, 2 skipped**.
 | `Setup.exe /quiet` install, Apps entry with repair/uninstall, `Setup.exe /uninstall` | **Pass** |
 | Setup.exe installing the WebView2 Runtime when missing | **Not tested** (runtime already present; the bundle detected it and skipped the step) |
 
+### 1.0.2: preview pictures at full size
+
+User report on 1.0.1: with a real school intranet page the preview picture was the right pixel size but
+the page content occupied only the top-left third, with oversized scrollbars. Cause: DevTools
+`Page.captureScreenshot` with `clip.scale` enlarged the canvas without re-rendering that page's content.
+1.0.2 raises the page's device pixel ratio instead (`Emulation.setDeviceMetricsOverride`, layout unchanged)
+and captures the viewport. A new integration test scales the high-resolution picture down and compares it
+pixel by pixel with an ordinary capture of the same page, so content shrunk into a corner fails the test
+(the 1.0.1 test only checked the picture's size, which is why it passed).
+
 ### 1.0.1: sharp preview pictures
 
 The preview picture in editing view was pixelated: it was captured from the Insert dialog's small

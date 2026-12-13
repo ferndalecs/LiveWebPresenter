@@ -176,6 +176,21 @@ namespace LiveWebPresenter.AddIn
             return true;
         });
 
+        /// <summary>Test hook: writes native.png and hires.png of a live page into <paramref name="folder"/>. Poll GetResult.</summary>
+        public string StartCaptureCompare(string objectId, string folder) => UiThread.Invoke(() =>
+        {
+            if (!TestHooksEnabled) throw new UnauthorizedAccessException("Test hooks are disabled.");
+            var surface = _c.Shows.Select(s => s.FindSurface(objectId)).FirstOrDefault(x => x != null)
+                       ?? (_c.Editing?.Config.Id == objectId ? _c.Editing.Surface : null);
+            if (surface == null) throw new ArgumentException("No live surface " + objectId);
+            string token = Guid.NewGuid().ToString("N");
+            _results[token] = null;
+            surface.CaptureBothForTestsAsync(System.IO.Path.Combine(folder, "native.png"), System.IO.Path.Combine(folder, "hires.png"))
+                .ContinueWith(t => _results[token] = t.IsFaulted ? "ERROR: " + t.Exception?.GetBaseException().Message : t.Result.ToString().ToLowerInvariant(),
+                    System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
+            return token;
+        });
+
         public string GetResult(string token) => UiThread.Invoke(() =>
         {
             string r;

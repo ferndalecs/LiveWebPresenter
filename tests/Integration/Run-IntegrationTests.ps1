@@ -196,6 +196,36 @@ try {
         "$($data.s.pass) passed, $($data.s.fail) failed, $($data.s.manual) manual (details in testsite-results.json)"
     }
 
+    Test-Step "High-resolution preview has the same content as the screen" {
+        $cmp = Join-Path $out "capture-compare"
+        New-Item -ItemType Directory -Force $cmp | Out-Null
+        Remove-Item (Join-Path $cmp "*.png") -ErrorAction SilentlyContinue
+        $token = $api.StartCaptureCompare($localId, $cmp)
+        $null = Wait-Until { [bool]$api.GetResult($token) } 30
+        Assert ($api.GetResult($token) -eq "true") "capture failed: $($api.GetResult($token))"
+        $native = [System.Drawing.Bitmap]::FromFile((Join-Path $cmp "native.png"))
+        $hires = [System.Drawing.Bitmap]::FromFile((Join-Path $cmp "hires.png"))
+        try {
+            $hw = $hires.Width; $nw = $native.Width
+            Assert ($hw -ge 2000) "high-resolution picture only $hw px wide"
+            Assert ([math]::Abs($hires.Width / $hires.Height - $native.Width / $native.Height) -lt 0.03) "aspect ratio differs ($($hires.Width)x$($hires.Height) vs $($native.Width)x$($native.Height))"
+            # Scale the high-resolution picture down to the screen capture's size and compare pixels.
+            $small = New-Object System.Drawing.Bitmap $native.Width, $native.Height
+            $g = [System.Drawing.Graphics]::FromImage($small)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.DrawImage($hires, 0, 0, $native.Width, $native.Height); $g.Dispose()
+            $sum = 0.0; $n = 0
+            for ($y = 2; $y -lt $native.Height - 2; $y += 6) { for ($x = 2; $x -lt $native.Width - 2; $x += 6) {
+                $a = $native.GetPixel($x, $y); $b = $small.GetPixel($x, $y)
+                $sum += ([math]::Abs($a.R - $b.R) + [math]::Abs($a.G - $b.G) + [math]::Abs($a.B - $b.B)) / 3; $n++ } }
+            $small.Dispose()
+            $diff = [math]::Round($sum / $n, 1)
+            # Animations on the test page (clock, canvas) differ slightly between the two captures.
+            Assert ($diff -lt 15) "high-resolution picture does not match the screen (mean difference $diff/255)"
+            "hires $($hires.Width)x$($hires.Height) vs screen $($native.Width)x$($native.Height); mean pixel difference $diff/255"
+        } finally { $native.Dispose(); $hires.Dispose() }
+    }
+
     Test-Step "Audio plays on the slide" {
         $null = Invoke-PageScript $api $localId "(function(){var a=document.getElementById('mp3');a.loop=true;a.currentTime=0;return a.play().then(()=>'playing',e=>'blocked:'+e.message);})()"
         Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).PlayingAudio } 8) "IsDocumentPlayingAudio stayed false"

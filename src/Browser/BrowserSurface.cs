@@ -999,6 +999,14 @@ namespace LiveWebPresenter.Browser
             catch (Exception ex) { Log.Error("Capture failed", ex); return false; }
         }
 
+        /// <summary>Test hook: an ordinary capture and the high-resolution preview of the same view.</summary>
+        public async Task<bool> CaptureBothForTestsAsync(string nativePath, string hiresPath)
+        {
+            if (_core == null || _controllerDead) return false;
+            return await PreviewCapture.CaptureNativeAsync(_core, nativePath)
+                && await PreviewCapture.CaptureAsync(_core, hiresPath, CurrentRasterizationScale);
+        }
+
         /// <summary>Test hook: evaluates a script in the page (enabled only by the integration test switch).</summary>
         public async Task<string> EvaluateForTestsAsync(string script)
         {
