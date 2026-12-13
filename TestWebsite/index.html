@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiveWeb Presenter — Feature Test Site</title>
+  <link rel="icon" href="assets/images/icon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/animations.css">
+  <script src="js/legacy.js"></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <img src="assets/images/logo.png" alt="" class="logo" width="40" height="40">
+    <div>
+      <h1>LiveWeb Feature Test</h1>
+      <p class="sub">Every card checks one capability. <span id="summary" class="summary" aria-live="polite">Running checks…</span></p>
+    </div>
+    <div class="clock" id="clock" title="Dynamically updated element">--:--:--</div>
+  </header>
+
+  <main class="grid">
+    <section class="card" data-check="externalCss"><h2>External CSS</h2><div class="css-probe" id="cssProbe">Styled by css/styles.css</div></section>
+    <section class="card" data-check="externalJs"><h2>External JavaScript</h2><p id="legacyOut">waiting…</p></section>
+    <section class="card" data-check="modules"><h2>JavaScript modules</h2><p id="moduleOut">waiting…</p></section>
+
+    <section class="card" data-check="images"><h2>Images</h2>
+      <div class="images">
+        <figure><img src="assets/images/photo.jpg" alt="JPEG test" data-img><figcaption>JPEG</figcaption></figure>
+        <figure><img src="assets/images/logo.png" alt="PNG test" data-img><figcaption>PNG</figcaption></figure>
+        <figure><img src="assets/images/icon.svg" alt="SVG test" data-img><figcaption>SVG</figcaption></figure>
+        <figure><img src="assets/images/sample.webp" alt="WebP test" data-img><figcaption>WebP</figcaption></figure>
+        <figure><img src="assets/images/sample.avif" alt="AVIF test" data-img><figcaption>AVIF</figcaption></figure>
+        <figure><img src="assets/images/animated.gif" alt="Animated GIF test" data-img><figcaption>GIF (animated)</figcaption></figure>
+      </div>
+    </section>
+    <section class="card" data-check="nestedAsset"><h2>Nested folder asset</h2>
+      <img src="assets/images/nested/deep/badge.png" alt="Badge from assets/images/nested/deep" id="nestedImg" width="48" height="48">
+    </section>
+    <section class="card" data-check="webFont"><h2>Web font</h2><p class="pixel-font" id="fontSample">LIVEWEB FONT OK 2026!</p></section>
+
+    <section class="card" data-check="cssAnimation"><h2>CSS animation &amp; transition</h2>
+      <div class="spinner-box"><div class="css-spinner" id="cssSpinner"></div><button class="grow" type="button">Hover me</button></div>
+    </section>
+    <section class="card" data-check="canvas"><h2>Canvas animation</h2><canvas id="canvas" width="320" height="120" aria-label="Canvas animation"></canvas></section>
+    <section class="card" data-check="webgl"><h2>WebGL</h2><canvas id="gl" width="320" height="120" aria-label="WebGL demo"></canvas><p class="note" id="glInfo"></p></section>
+
+    <section class="card" data-check="button" data-manual><h2>Buttons</h2>
+      <button type="button" id="countBtn" class="primary">Click me</button> <span id="countOut">0 clicks</span>
+    </section>
+    <section class="card" data-check="textInput" data-manual><h2>Text input</h2>
+      <label>Type here: <input type="text" id="textIn" autocomplete="off"></label><p id="textOut" class="note">You typed: —</p>
+    </section>
+    <section class="card" data-check="dropdown" data-manual><h2>Dropdown</h2>
+      <label>Pick a colour:
+        <select id="colourSel"><option value="">Choose…</option><option>Red</option><option>Green</option><option>Blue</option></select>
+      </label><p id="selOut" class="note">Selected: —</p>
+    </section>
+
+    <section class="card" data-check="webAudio"><h2>JavaScript sound effects</h2>
+      <button type="button" id="beepBtn">Play beep (Web Audio)</button> <button type="button" id="chimeBtn">Play chime (WAV)</button>
+      <p class="note" id="audioCtxState">AudioContext: —</p>
+    </section>
+    <section class="card" data-check="htmlAudio"><h2>HTML5 audio</h2>
+      <audio id="mp3" controls preload="auto" src="assets/audio/tone.mp3"></audio>
+      <audio id="wav" controls preload="auto" src="assets/audio/chime.wav"></audio>
+      <p class="note" id="autoplayOut">Autoplay with sound: —</p>
+    </section>
+    <section class="card wide" data-check="video"><h2>HTML5 video</h2>
+      <div class="videos">
+        <video id="mp4" controls muted loop playsinline preload="auto" autoplay width="320"><source src="assets/video/clip.mp4" type="video/mp4"></video>
+        <video id="webm" controls muted loop playsinline preload="auto" width="320"><source src="assets/video/clip.webm" type="video/webm"></video>
+      </div>
+    </section>
+
+    <section class="card" data-check="scrollArea"><h2>Scrolling area</h2><div class="scroller" id="scroller" tabindex="0"></div></section>
+    <section class="card" data-check="dynamic"><h2>Dynamic updates</h2><p>Updates every second: <strong id="ticker">0</strong></p></section>
+    <section class="card" data-check="jsonApi"><h2>Local JSON API (fetch)</h2><p id="apiOut">waiting…</p></section>
+    <section class="card" data-check="xhr"><h2>AJAX (XMLHttpRequest)</h2><p id="xhrOut">waiting…</p></section>
+    <section class="card" data-check="wasm"><h2>WebAssembly</h2><p id="wasmOut">waiting…</p></section>
+    <section class="card" data-check="worker"><h2>Web Worker</h2><p id="workerOut">waiting…</p></section>
+    <section class="card" data-check="storage"><h2>Local storage</h2><p id="storageOut">waiting…</p></section>
+    <section class="card" data-check="serviceWorker" data-optional><h2>Service Worker</h2><p id="swOut">waiting…</p></section>
+  </main>
+  <footer>All assets on this page are original and generated by scripts/generate-test-assets.py (MIT licence).</footer>
+</body>
+</html>

@@ -1,0 +1,11 @@
+bin/
+obj/
+tests/**/bin/
+tests/TestResults/
+tests/Integration/results/
+dist/*
+!dist/README.md
+installer/redist/*.exe
+*.user
+.vs/
+*.wixpdb

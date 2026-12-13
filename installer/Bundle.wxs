@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LiveWeb Presenter Setup.exe: checks prerequisites, installs the Microsoft Edge WebView2
+  Runtime with Microsoft's official installer when it is missing, then installs the add-in.
+  Per user: no administrator rights needed. Offers Repair and Uninstall from Windows Settings.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Bundle Name="LiveWeb Presenter" Manufacturer="LiveWeb Presenter Project" Version="$(var.Version)"
+          UpgradeCode="7C4E1B2A-9D3F-4A5E-B6C8-2F1E0D9C8B7A" IconSourceFile="$(var.ResourcesDir)\AppIcon.ico">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="rtfLicense" LicenseFile="$(var.InstallerDir)\License.rtf"
+          LogoFile="$(var.ResourcesDir)\Icons\app_64.png" ShowVersion="yes" SuppressOptionsUI="yes" />
+    </BootstrapperApplication>
+
+    <!-- PowerPoint and Office architecture (Office bitness is independent of Windows bitness). -->
+    <util:RegistrySearch Id="PptProgId" Root="HKCR" Key="PowerPoint.Application\CurVer" Variable="PowerPointProgId" />
+    <util:RegistrySearch Id="OfficeC2RPlatform" Root="HKLM" Key="SOFTWARE\Microsoft\Office\ClickToRun\Configuration" Value="Platform" Variable="OfficePlatform" Bitness="always64" />
+    <util:RegistrySearch Id="NetFxRelease" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Value="Release" Variable="NetFxRelease" Bitness="always64" />
+    <!-- WebView2 Runtime: machine-wide (32-bit view on 64-bit Windows) or per-user installs. -->
+    <util:RegistrySearch Id="Wv2Machine" Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Value="pv" Variable="WebView2Machine" Bitness="always64" />
+    <util:RegistrySearch Id="Wv2Machine32" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Value="pv" Variable="WebView2Machine32" Bitness="always32" />
+    <util:RegistrySearch Id="Wv2User" Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Value="pv" Variable="WebView2User" />
+
+    <bal:Condition Message="Microsoft PowerPoint was not found on this computer. Install PowerPoint 2021, 2024 or Microsoft 365, then run this setup again." Condition="PowerPointProgId OR WixBundleInstalled" />
+    <bal:Condition Message="LiveWeb Presenter needs .NET Framework 4.8 (included in Windows 10 version 1903 and later, and Windows 11). Update Windows, then run this setup again." Condition="NetFxRelease &gt;= 528040 OR WixBundleInstalled" />
+
+    <Chain>
+      <?if $(var.Offline) = "1" ?>
+      <!-- Offline: Microsoft's standalone runtime installers, chosen by Windows architecture. -->
+      <ExePackage Id="WebView2RuntimeX64" DisplayName="Microsoft Edge WebView2 Runtime (x64)" PerMachine="no" Permanent="yes" Vital="yes"
+                  InstallArguments="/silent /install" InstallCondition="VersionNT64" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
+        <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebView2RuntimeInstallerX64.exe" />
+      </ExePackage>
+      <ExePackage Id="WebView2RuntimeX86" DisplayName="Microsoft Edge WebView2 Runtime (x86)" PerMachine="no" Permanent="yes" Vital="yes"
+                  InstallArguments="/silent /install" InstallCondition="NOT VersionNT64" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
+        <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebView2RuntimeInstallerX86.exe" />
+      </ExePackage>
+      <?else?>
+      <!-- Online: Microsoft's small Evergreen bootstrapper downloads the runtime when needed. -->
+      <ExePackage Id="WebView2Runtime" DisplayName="Microsoft Edge WebView2 Runtime" PerMachine="no" Permanent="yes" Vital="yes"
+                  InstallArguments="/silent /install" DetectCondition="(WebView2Machine AND WebView2Machine &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2Machine32 AND WebView2Machine32 &lt;&gt; &quot;0.0.0.0&quot;) OR (WebView2User AND WebView2User &lt;&gt; &quot;0.0.0.0&quot;)">
+        <ExePackagePayload SourceFile="$(var.RedistDir)\MicrosoftEdgeWebview2Setup.exe" />
+      </ExePackage>
+      <?endif?>
+      <MsiPackage Id="LiveWebPresenterMsi" SourceFile="$(var.MsiPath)" Vital="yes" />
+    </Chain>
+  </Bundle>
+</Wix>

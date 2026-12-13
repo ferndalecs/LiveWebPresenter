@@ -1,0 +1,5 @@
+.spinner-box { display: flex; align-items: center; gap: 18px; }
+.css-spinner { width: 44px; height: 44px; border-radius: 50%; border: 6px solid #eee; border-top-color: var(--accent); animation: lw-spin 0.9s linear infinite; }
+@keyframes lw-spin { to { transform: rotate(360deg); } }
+button.grow { transition: transform 0.25s ease, background-color 0.25s ease; }
+button.grow:hover { transform: scale(1.15); background-color: #fde7e9; }

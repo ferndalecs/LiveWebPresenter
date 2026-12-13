@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LiveWeb Presenter: per-user MSI (no administrator rights needed).
+  Installs to %LOCALAPPDATA%\Programs\LiveWeb Presenter and registers the COM add-in for the
+  current user in both registry views, so 32-bit and 64-bit PowerPoint both find it.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <?define ClsId = "{6F2B7C3A-5E1D-4B8A-9C47-2D3E8F1A0B51}" ?>
+  <?define ProgId = "LiveWebPresenter.Connect" ?>
+  <Package Name="LiveWeb Presenter" Manufacturer="LiveWeb Presenter Project" Version="$(var.Version)"
+           UpgradeCode="3B9D2A4E-7C1F-4E8B-A6D5-91F0C2B7E4A3" Scope="perUser" Language="1033" Compressed="yes">
+    <SummaryInformation Description="LiveWeb Presenter add-in for Microsoft PowerPoint" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of LiveWeb Presenter is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.ResourcesDir)\AppIcon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://learn.microsoft.com/microsoft-edge/webview2/" />
+    <Property Id="ARPCOMMENTS" Value="Live, interactive web pages in PowerPoint slides." />
+
+    <!-- Prerequisite and environment detection. -->
+    <Property Id="PPT_PROGID">
+      <RegistrySearch Id="FindPowerPoint" Root="HKCR" Key="PowerPoint.Application\CurVer" Type="raw" />
+    </Property>
+    <Property Id="OFFICE_C2R_PLATFORM">
+      <RegistrySearch Id="FindC2RPlatform" Root="HKLM" Key="SOFTWARE\Microsoft\Office\ClickToRun\Configuration" Name="Platform" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="NETFX_RELEASE">
+      <RegistrySearch Id="FindNetFx" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR VersionNT64" Message="This installer needs 64-bit Windows 10 or Windows 11 (32-bit and 64-bit PowerPoint are both supported)." />
+    <Launch Condition="Installed OR PPT_PROGID" Message="Microsoft PowerPoint was not found on this computer. Install PowerPoint 2021, 2024 or Microsoft 365, then run this setup again." />
+    <Launch Condition="Installed OR (NETFX_RELEASE AND NETFX_RELEASE &gt;= &quot;#528040&quot;)" Message="LiveWeb Presenter needs .NET Framework 4.8, which is part of Windows 10 (version 1903 or later) and Windows 11. Update Windows, or install .NET Framework 4.8 from Microsoft, then run this setup again." />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="LiveWeb Presenter">
+          <Directory Id="HelpFolder" Name="Help" />
+          <Directory Id="RuntimesFolder" Name="runtimes">
+            <Directory Id="RtX86" Name="win-x86"><Directory Id="RtX86Native" Name="native" /></Directory>
+            <Directory Id="RtX64" Name="win-x64"><Directory Id="RtX64Native" Name="native" /></Directory>
+            <Directory Id="RtArm64" Name="win-arm64"><Directory Id="RtArm64Native" Name="native" /></Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="LiveWeb Presenter" Level="1">
+      <ComponentGroupRef Id="AddInFiles" />
+      <ComponentRef Id="Registration" />
+    </Feature>
+
+    <ComponentGroup Id="AddInFiles">
+      <Component Id="MainDll" Directory="INSTALLFOLDER" Guid="8A1E5C3D-2B4F-4E6A-9C7D-0F1E2D3C4B5A">
+        <File Id="LiveWebPresenterDll" Source="$(var.BinDir)\LiveWebPresenter.dll" />
+        <File Source="$(var.BinDir)\LiveWebPresenter.Core.dll" />
+        <File Source="$(var.BinDir)\Microsoft.Web.WebView2.Core.dll" />
+        <File Source="$(var.BinDir)\Microsoft.Web.WebView2.WinForms.dll" />
+        <File Source="$(var.RootDir)\THIRD_PARTY_NOTICES.txt" />
+        <File Source="$(var.RootDir)\LICENSE.txt" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="Files" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="HelpFiles" Directory="HelpFolder" Guid="5D2C7B1A-3E4F-4A6B-8C9D-1E2F3A4B5C6D">
+        <File Source="$(var.ResourcesDir)\Help\UserGuide.html" />
+        <RemoveFolder Id="RemoveHelpFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="Help" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="LoaderX86" Directory="RtX86Native" Guid="1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C81">
+        <File Id="LoaderX86Dll" Source="$(var.BinDir)\runtimes\win-x86\native\WebView2Loader.dll" />
+        <RemoveFolder Id="RemoveRtX86Native" On="uninstall" />
+        <RemoveFolder Id="RemoveRtX86" Directory="RtX86" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="LoaderX86" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="LoaderX64" Directory="RtX64Native" Guid="1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C82">
+        <File Id="LoaderX64Dll" Source="$(var.BinDir)\runtimes\win-x64\native\WebView2Loader.dll" />
+        <RemoveFolder Id="RemoveRtX64Native" On="uninstall" />
+        <RemoveFolder Id="RemoveRtX64" Directory="RtX64" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="LoaderX64" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+      <Component Id="LoaderArm64" Directory="RtArm64Native" Guid="1A2B3C4D-5E6F-4A1B-8C2D-3E4F5A6B7C83">
+        <File Id="LoaderArm64Dll" Source="$(var.BinDir)\runtimes\win-arm64\native\WebView2Loader.dll" />
+        <RemoveFolder Id="RemoveRtArm64Native" On="uninstall" />
+        <RemoveFolder Id="RemoveRtArm64" Directory="RtArm64" On="uninstall" />
+        <RemoveFolder Id="RemoveRuntimes" Directory="RuntimesFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="LoaderArm64" Value="1" Type="integer" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- COM registration (both registry views) + PowerPoint add-in entry, all per user. -->
+    <Component Id="Registration" Directory="INSTALLFOLDER" Guid="9E8D7C6B-5A4F-4E3D-8C2B-1A0F9E8D7C6B">
+      <RegistryValue Root="HKCU" Key="Software\LiveWebPresenter\Install" Name="Registered" Value="1" Type="integer" KeyPath="yes" />
+      <RegistryKey Root="HKCU" Key="Software\Microsoft\Office\PowerPoint\Addins\$(var.ProgId)">
+        <RegistryValue Name="FriendlyName" Value="LiveWeb Presenter" Type="string" />
+        <RegistryValue Name="Description" Value="Live, interactive web pages in PowerPoint slides." Type="string" />
+        <RegistryValue Name="LoadBehavior" Value="3" Type="integer" />
+      </RegistryKey>
+      <RegistryKey Root="HKCU" Key="Software\Classes\$(var.ProgId)">
+        <RegistryValue Value="LiveWebPresenter.AddIn.Connect" Type="string" />
+        <RegistryValue Key="CLSID" Value="$(var.ClsId)" Type="string" />
+      </RegistryKey>
+      <?foreach View in ;Wow6432Node\ ?>
+      <RegistryKey Root="HKCU" Key="Software\Classes\$(var.View)CLSID\$(var.ClsId)">
+        <RegistryValue Value="LiveWebPresenter.AddIn.Connect" Type="string" />
+        <RegistryValue Key="ProgId" Value="$(var.ProgId)" Type="string" />
+        <RegistryValue Key="Implemented Categories\{62C8FE65-4EBB-45e7-B440-6E39B2CDBF29}" Value="" Type="string" />
+        <RegistryKey Key="InprocServer32">
+          <RegistryValue Value="mscoree.dll" Type="string" />
+          <RegistryValue Name="ThreadingModel" Value="Both" Type="string" />
+          <RegistryValue Name="Class" Value="LiveWebPresenter.AddIn.Connect" Type="string" />
+          <RegistryValue Name="Assembly" Value="$(var.AssemblyFullName)" Type="string" />
+          <RegistryValue Name="RuntimeVersion" Value="v4.0.30319" Type="string" />
+          <RegistryValue Name="CodeBase" Value="[#LiveWebPresenterDll]" Type="string" />
+        </RegistryKey>
+      </RegistryKey>
+      <?endforeach?>
+    </Component>
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.InstallerDir)\License.rtf" />
+    <ui:WixUI Id="WixUI_Minimal" />
+  </Package>
+</Wix>

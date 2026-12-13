@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="Ribbon_Load" loadImage="LoadImage">
+  <ribbon>
+    <tabs>
+      <tab id="LiveWebTab" label="LiveWeb" keytip="LW">
+        <group id="GroupInsert" label="Insert">
+          <button id="InsertWebPage" label="Insert Web Page" size="large" image="insert_web" keytip="W"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Insert Web Page"
+                  supertip="Add a live, interactive website to this slide. It plays live during the slide show." />
+          <button id="InsertLocalWebsite" label="Insert Local Website" size="large" image="insert_local" keytip="L"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Insert Local Website"
+                  supertip="Add a website stored on this computer (a folder with index.html, or a single HTML file). You can embed it in the presentation so it works on other computers." />
+        </group>
+        <group id="GroupManage" label="Manage">
+          <button id="EditWebPage" label="Edit" size="large" image="edit" keytip="E"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Edit Web Page" supertip="Change the address and settings of the selected web page." />
+          <button id="RefreshWebPage" label="Refresh" image="refresh" keytip="R"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Refresh" supertip="Reload the live page, or update the preview picture when the page isn't active." />
+          <button id="ReplaceWebPage" label="Replace" image="replace" keytip="P"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Replace Web Page" supertip="Show a different website in this object, keeping its size, position and settings." />
+          <button id="CapturePreview" label="Capture Preview" image="capture" keytip="C"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Capture Preview" supertip="Take a new picture of the page to show when it isn't live, and for people without LiveWeb Presenter." />
+          <button id="RemoveWebPage" label="Remove" image="remove" keytip="D"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Remove Web Page" supertip="Delete the selected web page from the slide (Ctrl+Z restores it)." />
+        </group>
+        <group id="GroupDisplay" label="Display">
+          <menu id="SizeMenu" label="Size" size="large" image="fit_slide" keytip="S" getEnabled="GetEnabled"
+                screentip="Size" supertip="Resize the selected web page.">
+            <button id="FitToSlide" label="Fit to Slide" image="fit_slide" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Make the web page fill the whole slide." />
+            <button id="FitToWidth" label="Fit to Width" image="fit_width" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Make the web page as wide as the slide, keeping its proportions." />
+            <button id="ResetSize" label="Reset Size" image="reset_size" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Return to the standard 16:9 size in the centre of the slide." />
+          </menu>
+          <menu id="ZoomMenu" label="Page Zoom" size="large" image="zoom_in" keytip="Z" getEnabled="GetEnabled"
+                screentip="Page Zoom" supertip="Make the website's content larger or smaller inside its frame.">
+            <button id="ZoomIn" label="Zoom In" image="zoom_in" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Make the page content larger." />
+            <button id="ZoomOut" label="Zoom Out" image="zoom_out" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Make the page content smaller, to fit more in." />
+            <button id="ResetZoom" label="Reset Zoom (100%)" image="zoom_reset" onAction="OnAction" getEnabled="GetEnabled"
+                    supertip="Show the page content at its normal size." />
+          </menu>
+        </group>
+        <group id="GroupPlayback" label="Playback">
+          <button id="Activate" label="Activate" size="large" image="activate" keytip="A"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Activate (or double-click the web page)"
+                  supertip="Use the live website right here in editing view. Press Esc or click elsewhere on the slide to return to editing." />
+          <button id="Deactivate" label="Deactivate" image="deactivate" keytip="X"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Deactivate" supertip="Stop the live page and return to normal slide editing." />
+          <button id="Reload" label="Reload" image="reload" keytip="O"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Reload" supertip="Start the page again from its original address (resets videos, sounds and page state)." />
+          <button id="Mute" label="Mute" image="mute" keytip="M"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Mute" supertip="Start this web page without sound." />
+          <button id="Unmute" label="Unmute" image="unmute" keytip="U"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Unmute" supertip="Allow this web page to play sound." />
+        </group>
+        <group id="GroupOther" label="LiveWeb">
+          <button id="Settings" label="Settings" size="large" image="settings" keytip="T"
+                  onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Settings" supertip="Sound, pop-ups, downloads, trusted sites, browsing data and diagnostics." />
+          <button id="Help" label="Help" image="help" keytip="H" onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="Help" supertip="Open the LiveWeb Presenter user guide." />
+          <button id="About" label="About" image="about" keytip="B" onAction="OnAction" getEnabled="GetEnabled"
+                  screentip="About LiveWeb Presenter" supertip="Version, browser engine and licence information." />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+  <contextMenus>
+    <contextMenu idMso="ContextMenuShape">
+      <menuSeparator id="LiveWebSeparator" />
+      <button id="CtxActivate" label="Activate Live Web Page" image="activate" onAction="OnAction" getVisible="GetVisible" />
+      <button id="CtxEdit" label="Edit Web Page..." image="edit" onAction="OnAction" getVisible="GetVisible" />
+      <button id="CtxCapture" label="Capture Web Page Preview" image="capture" onAction="OnAction" getVisible="GetVisible" />
+    </contextMenu>
+  </contextMenus>
+</customUI>

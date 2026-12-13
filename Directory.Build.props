@@ -1,0 +1,19 @@
+<Project>
+  <!-- Shared settings. Two projects live in /src, so each gets its own obj folder. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <Company>LiveWeb Presenter Project</Company>
+    <Product>LiveWeb Presenter</Product>
+    <Copyright>Copyright (c) 2026 LiveWeb Presenter contributors. MIT License.</Copyright>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningLevel>4</WarningLevel>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>$(MSBuildThisFileDirectory)src\LiveWebPresenter.snk</AssemblyOriginatorKeyFile>
+  </PropertyGroup>
+</Project>

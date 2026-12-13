@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The PowerPoint COM add-in (IDTExtensibility2 + IRibbonExtensibility), loaded by PowerPoint
+    through mscoree.dll from a per-user registration. AnyCPU: the same DLL runs in 32-bit and
+    64-bit PowerPoint; the matching native WebView2Loader.dll is picked at runtime.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>LiveWebPresenter</AssemblyName>
+    <RootNamespace>LiveWebPresenter</RootNamespace>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <OutputPath>$(MSBuildThisFileDirectory)..\bin\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <ComVisible>false</ComVisible>
+    <!-- Office primary interop assemblies (build time only: types are embedded). -->
+    <OfficePiaDir Condition="'$(OfficePiaDir)' == ''">$(WINDIR)\assembly\GAC_MSIL</OfficePiaDir>
+    <PowerPointPia Condition="'$(PowerPointPia)' == ''">$(OfficePiaDir)\Microsoft.Office.Interop.PowerPoint\15.0.0.0__71e9bce111e9429c\Microsoft.Office.Interop.PowerPoint.dll</PowerPointPia>
+    <OfficeCorePia Condition="'$(OfficeCorePia)' == ''">$(OfficePiaDir)\office\15.0.0.0__71e9bce111e9429c\OFFICE.DLL</OfficeCorePia>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="AddIn\**\*.cs;Browser\**\*.cs;UI\**\*.cs;Interop\**\*.cs" />
+    <EmbeddedResource Include="Resources\Ribbon.xml" LogicalName="LiveWebPresenter.Ribbon.xml" />
+    <EmbeddedResource Include="Resources\Icons\*.png" LogicalName="LiveWebPresenter.Icons.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\AppIcon.ico" LogicalName="LiveWebPresenter.AppIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="LiveWebPresenter.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.Office.Interop.PowerPoint">
+      <HintPath>$(PowerPointPia)</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="office">
+      <HintPath>$(OfficeCorePia)</HintPath>
+      <EmbedInteropTypes>true</EmbedInteropTypes>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Web" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <Target Name="CheckOfficePias" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(PowerPointPia)')" Text="PowerPoint PIA not found at '$(PowerPointPia)'. Install Office with '.NET Programmability Support', or pass -p:PowerPointPia=path\to\Microsoft.Office.Interop.PowerPoint.dll -p:OfficeCorePia=path\to\office.dll (see docs/DEVELOPER_GUIDE.md)." />
+    <Error Condition="!Exists('$(OfficeCorePia)')" Text="Office core PIA (office.dll) not found at '$(OfficeCorePia)'. See docs/DEVELOPER_GUIDE.md." />
+  </Target>
+</Project>
