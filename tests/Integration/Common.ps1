@@ -8,6 +8,7 @@ function Test-Elevated {
 
 function Connect-PowerPointWithAddIn {
     if (Test-Elevated) { throw "Run the integration tests unelevated: PowerPoint ignores per-user add-ins when elevated." }
+    if (Get-Process POWERPNT -ErrorAction SilentlyContinue) { throw "Close PowerPoint before running the tests (they must not touch your open presentations)." }
     $ppt = New-Object -ComObject PowerPoint.Application
     $ppt.Visible = -1
     $ppt.COMAddIns.Update()
@@ -46,4 +47,12 @@ function Invoke-PageScript($api, [string]$objectId, [string]$script, [int]$timeo
         Start-Sleep -Milliseconds 250
     }
     return "TIMEOUT"
+}
+
+# Presentations created by a test run; only these are ever closed by the tests.
+$script:TestPresentations = New-Object System.Collections.Generic.List[object]
+function Register-TestPresentation($p) { $script:TestPresentations.Add($p); return $p }
+function Close-TestPresentations($ppt) {
+    foreach ($p in $script:TestPresentations) { try { $p.Saved = -1; $p.Close() } catch { } }
+    try { if ($ppt.Presentations.Count -eq 0) { $ppt.Quit() } } catch { }
 }

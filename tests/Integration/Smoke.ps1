@@ -13,10 +13,11 @@ Start-Transcript -Path (Join-Path $out "smoke.log") -Force | Out-Null
 try {
     $ppt, $api = Connect-PowerPointWithAddIn
     "api version=$($api.Version) runtime=$($api.WebView2RuntimeVersion)"
-    $pres = $ppt.Presentations.Add(-1)
+    $pres = Register-TestPresentation $ppt.Presentations.Add(-1)
     $null = $pres.Slides.Add(1, 12)
     $id = $api.InsertWebPage($pres, 1, $Url, "")
     "inserted $id"
+    $pres.SlideShowSettings.ShowType = 2   # windowed
     $show = $pres.SlideShowSettings.Run()
     Start-Sleep -Seconds 8
     "state during show: " + $api.GetState()
@@ -24,8 +25,7 @@ try {
     $show.View.Exit()
     Start-Sleep -Seconds 2
     "state after show: " + $api.GetState()
-    $pres.Saved = -1
-    $pres.Close()
+    Close-TestPresentations $ppt
     "SMOKE DONE"
 } catch {
     "SMOKE ERROR: $($_.Exception.Message)"

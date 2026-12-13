@@ -1,0 +1,314 @@
+<#
+.SYNOPSIS
+  Automated integration tests in real PowerPoint. Drives PowerPoint through COM and the add-in's
+  automation object, and records Pass / Fail / Skipped per scenario with evidence.
+
+.DESCRIPTION
+  Requirements: LiveWeb Presenter registered for this user (installer or scripts\register-dev.ps1 -DevMode,
+  which also enables the test hooks), PowerPoint closed, and this script run UNELEVATED
+  (from an elevated prompt use:  explorer.exe "<repo>\tests\Integration\run-integration.cmd").
+
+  The slide show runs in a window by default. -FullScreen adds full-screen and Presenter View runs,
+  which take over the display(s) for about a minute.
+
+  Results: tests\Integration\results\integration-results.json and .md, plus window screenshots
+  (only PowerPoint's own windows are captured).
+#>
+param(
+    [switch]$FullScreen,
+    [string]$PublicUrl = "https://example.com/",
+    [switch]$SkipPublic
+)
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "Common.ps1")
+$out = Join-Path $PSScriptRoot "results"
+New-Item -ItemType Directory -Force $out | Out-Null
+Start-Transcript -Path (Join-Path $out "integration.log") -Force | Out-Null
+
+$results = New-Object System.Collections.Generic.List[object]
+function Record([string]$name, [string]$status, [string]$detail) {
+    $results.Add([pscustomobject]@{ Scenario = $name; Status = $status; Detail = $detail })
+    Write-Host ("[{0}] {1} - {2}" -f $status.ToUpper(), $name, $detail)
+}
+function Test-Step([string]$name, [scriptblock]$body) {
+    try {
+        $r = & $body
+        if ($r -is [array]) { $r = $r[-1] }
+        if ($r -and $r.StartsWith("SKIP:")) { Record $name "Skipped" $r.Substring(5).Trim() }
+        else { Record $name "Pass" ([string]$r) }
+    } catch { Record $name "Fail" $_.Exception.Message }
+}
+function Assert([bool]$cond, [string]$msg) { if (-not $cond) { throw $msg } }
+function State { $script:api.GetState() | ConvertFrom-Json }
+function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}
+function Show-Surfaces { @((State).Surfaces | Where-Object { $_.Mode -eq "slideshow" }) }
+
+$repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+$testSite = Join-Path $repo "TestWebsite"
+$work = Join-Path $env:TEMP ("lwp-it-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+New-Item -ItemType Directory -Force $work | Out-Null
+
+try {
+    # ---------------------------------------------------------------------------------------
+    Test-Step "Add-in loads in PowerPoint" {
+        $script:ppt, $script:api = Connect-PowerPointWithAddIn
+        "PowerPoint $($ppt.Version) build $($ppt.Build); add-in $($api.Version); WebView2 $($api.WebView2RuntimeVersion)"
+    }
+    if (-not $api) { throw "Add-in not available; remaining tests cannot run." }
+
+    $pres = Register-TestPresentation $ppt.Presentations.Add(-1)
+    1..4 | ForEach-Object { $null = $pres.Slides.Add($_, 12) }   # four blank slides
+    $pres.Slides(3).Shapes.AddTextbox(1, 40, 40, 600, 60).TextFrame.TextRange.Text = "Slide 3: no web page"
+
+    Test-Step "Insert local website (embedded)" {
+        $script:localId = $api.InsertLocalWebsite($pres, 1, $testSite, $true, "")
+        $shape = $pres.Slides(1).Shapes($pres.Slides(1).Shapes.Count)
+        Assert ($shape.Tags.Item("LIVEWEB_ID") -eq $localId) "tag id mismatch"
+        Assert ($pres.CustomXMLParts.SelectByNamespace("urn:liveweb-presenter:package:v1").Count -eq 1) "package not embedded"
+        "id $localId; package embedded as custom XML part"
+    }
+
+    Test-Step "Insert public website" {
+        if ($SkipPublic) { return "SKIP: -SkipPublic" }
+        $script:publicId = $api.InsertWebPage($pres, 2, $PublicUrl, '{"startMuted":true}')
+        $cfg = $pres.Slides(2).Shapes(1).Tags.Item("LIVEWEB_CONFIG") | ConvertFrom-Json
+        Assert ($cfg.url -eq $PublicUrl) "stored url $($cfg.url)"
+        Assert ($cfg.startMuted -eq $true) "options not applied"
+        "id $publicId, url stored, startMuted honoured"
+    }
+
+    Test-Step "Fallback for computers without the add-in (link, alt text, preview fill)" {
+        $s = $pres.Slides(2).Shapes(1)
+        if ($SkipPublic) { $s = $pres.Slides(1).Shapes(1) }
+        $link = $s.ActionSettings(1).Hyperlink.Address
+        Assert ($s.Fill.Type -eq 6) "fill type $($s.Fill.Type) is not a picture"
+        Assert ($s.AlternativeText -match "Live web page") "alt text missing"
+        if (-not $SkipPublic) { Assert ($link -eq $PublicUrl) "hyperlink '$link'" }
+        "picture fill; alt text set; click-through link '$link'"
+    }
+
+    # ---------------------------------------------------------------------------------------
+    Test-Step "Duplicate slide gets a new id" {
+        $dup = $pres.Slides(1).Duplicate()
+        $n = $api.FixDuplicateIds($pres)
+        $ids = @($pres.Slides(1).Shapes(1).Tags.Item("LIVEWEB_ID"), $dup.Item(1).Shapes(1).Tags.Item("LIVEWEB_ID"))
+        Assert ($n -ge 1) "no duplicate detected"
+        Assert ($ids[0] -ne $ids[1]) "ids still equal"
+        $dup.Item(1).Delete()
+        "copy re-identified ($($ids[1])); settings copied with it"
+    }
+
+    Test-Step "Copy web page to another presentation" {
+        $other = Register-TestPresentation $ppt.Presentations.Add(-1)
+        $null = $other.Slides.Add(1, 12)
+        $pres.Slides(1).Shapes(1).Copy()
+        Start-Sleep -Milliseconds 500
+        $null = $other.Slides(1).Shapes.Paste()
+        $copied = $other.Slides(1).Shapes(1)
+        Assert ($copied.Tags.Item("LIVEWEB") -eq "1") "tags lost on paste"
+        $file = Join-Path $work "copy-target.pptx"
+        $other.SaveAs($file)   # save triggers re-embedding of the local website package
+        $parts = $other.CustomXMLParts.SelectByNamespace("urn:liveweb-presenter:package:v1").Count
+        $other.Close()
+        Assert ($parts -eq 1) "package not carried over ($parts parts)"
+        "settings travelled with the shape; embedded website copied on save"
+    }
+
+    # ---------------------------------------------------------------------------------------
+    Test-Step "Save, close and reopen (.pptx)" {
+        $file = Join-Path $work "roundtrip.pptx"
+        $pres.SaveAs($file)
+        $pres.Close()
+        $script:pres = Register-TestPresentation $ppt.Presentations.Open($file)
+        $cfg = $pres.Slides(1).Shapes(1).Tags.Item("LIVEWEB_CONFIG") | ConvertFrom-Json
+        Assert ($pres.Slides(1).Shapes(1).Tags.Item("LIVEWEB_ID") -eq $localId) "id changed"
+        Assert ($cfg.kind -eq 1) "kind $($cfg.kind)"
+        "config and id restored from $([IO.Path]::GetFileName($file))"
+    }
+
+    Test-Step "Save as slide show (.ppsx) and macro-enabled (.pptm)" {
+        foreach ($fmt in @(@{ Ext = "ppsx"; Code = 28 }, @{ Ext = "pptm"; Code = 25 })) {
+            $f = Join-Path $work ("roundtrip." + $fmt.Ext)
+            $pres.SaveCopyAs($f, $fmt.Code)
+            $p2 = Register-TestPresentation $ppt.Presentations.Open($f, -1, 0, 0)   # read-only, untitled, no window
+            $ok = $p2.Slides(1).Shapes(1).Tags.Item("LIVEWEB_ID") -eq $localId
+            $p2.Close()
+            Assert $ok "tags missing in .$($fmt.Ext)"
+        }
+        "tags preserved in .ppsx and .pptm"
+    }
+
+    # ---------------------------------------------------------------------------------------
+    $settings = $pres.SlideShowSettings
+    $settings.ShowType = 2            # windowed (ppShowTypeWindow)
+    $settings.StartingSlide = 1
+    $settings.EndingSlide = $pres.Slides.Count
+    $settings.RangeType = 2
+    $show = $settings.Run()
+    $script:showHwnd = $show.HWND
+
+    Test-Step "Slide show: local website appears live on its slide" {
+        Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Shown -and $_.Loaded }).Count -eq 1 } 25) "not shown+loaded: $($api.GetState())"
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
+        Assert ($s.Visible) "window not visible"
+        Assert ($s.Parent -eq $showHwnd) "not a child of the slide show window"
+        "child of slide show window; $($s.Width)x$($s.Height) px at ($($s.X),$($s.Y)); zoom $($s.Zoom)"
+    }
+
+    Test-Step "Slide show: position matches the shape (letterboxing)" {
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
+        $shape = $pres.Slides(1).Shapes(1)
+        $ratioShape = $shape.Width / $shape.Height
+        $ratioSurface = $s.Width / $s.Height
+        Assert ([math]::Abs($ratioShape - $ratioSurface) -lt 0.02) "aspect $ratioSurface vs $ratioShape"
+        Save-WindowScreenshot $showHwnd (Join-Path $out "show-local-site.png")
+        "aspect ratio matches ($([math]::Round($ratioSurface,3))); screenshot show-local-site.png"
+    }
+
+    Test-Step "Test website feature checks (inside PowerPoint)" {
+        Start-Sleep -Seconds 4
+        $json = Invoke-PageScript $api $localId "JSON.stringify({s: window.__liveWebSummary, r: window.__liveWebResults})"
+        $data = ($json | ConvertFrom-Json) | ConvertFrom-Json
+        $fails = @($data.r.PSObject.Properties | Where-Object { $_.Value.status -eq "fail" } | ForEach-Object { "$($_.Name): $($_.Value.detail)" })
+        $data | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $out "testsite-results.json")
+        Assert ($fails.Count -eq 0) ("failed: " + ($fails -join "; "))
+        "$($data.s.pass) passed, $($data.s.fail) failed, $($data.s.manual) manual (details in testsite-results.json)"
+    }
+
+    Test-Step "Audio plays on the slide" {
+        $null = Invoke-PageScript $api $localId "(function(){var a=document.getElementById('mp3');a.loop=true;a.currentTime=0;return a.play().then(()=>'playing',e=>'blocked:'+e.message);})()"
+        Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).PlayingAudio } 8) "IsDocumentPlayingAudio stayed false"
+        "WebView2 reports audio playing"
+    }
+
+    Test-Step "Next slide hides the page and stops its audio" {
+        $show.View.GotoSlide(2)
+        Start-Sleep -Seconds 2
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
+        Assert (-not $s.Shown -and -not $s.Visible) "still shown"
+        Assert ($s.Muted) "not muted while hidden"
+        $paused = Invoke-PageScript $api $localId "document.getElementById('mp3').paused"
+        Assert (Wait-Until { -not (Show-Surfaces | Where-Object { $_.Id -eq $localId }).PlayingAudio } 6) "still reports audio"
+        "hidden, muted, media paused=$paused"
+    }
+
+    Test-Step "Public website shows live (slide 2)" {
+        if ($SkipPublic) { return "SKIP: -SkipPublic" }
+        Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $publicId -and $_.Shown -and ($_.Loaded -or $_.Error) }).Count -eq 1 } 30) "never finished loading"
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $publicId }
+        Save-WindowScreenshot $showHwnd (Join-Path $out "show-public-site.png")
+        Assert ($s.Loaded) "error: $($s.Error)"
+        "loaded $($s.Url), muted=$($s.Muted)"
+    }
+
+    Test-Step "Return to previous slide keeps website state" {
+        $show.View.GotoSlide(1)
+        Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).Shown } 10) "not shown again"
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
+        $loads = Invoke-PageScript $api $localId "localStorage.getItem('liveweb-test')"
+        Assert ($s.Navigations -eq 1) "page was reloaded ($($s.Navigations) navigations)"
+        "same page instance (1 navigation); page-load counter $loads"
+    }
+
+    Test-Step "Rapid slide changes leave only the current slide's page" {
+        foreach ($i in 1..12) { $show.View.GotoSlide((($i % 4) + 1)); Start-Sleep -Milliseconds 120 }
+        $show.View.GotoSlide(3)
+        Start-Sleep -Seconds 2
+        $shown = @(Show-Surfaces | Where-Object { $_.Shown -or $_.Visible })
+        Assert ($shown.Count -eq 0) "visible on slide 3: $($shown.Id -join ',')"
+        $show.View.GotoSlide(1)
+        Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Visible }).Count -eq 1 } 10) "slide 1 page not back"
+        "no page from other slides visible after 12 rapid changes"
+    }
+
+    Test-Step "Browser process crash is recovered automatically" {
+        $procs = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+            Where-Object { $_.CommandLine -match "LiveWebPresenter\\BrowserData" -and $_.CommandLine -notmatch "--type=" }
+        if (-not $procs) { return "SKIP: browser process not found" }
+        $procs | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        Start-Sleep -Seconds 2
+        Assert (Wait-Until { $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }; $s.Shown -and $s.Loaded -and -not $s.Error } 30) "not recovered: $($api.GetState())"
+        "killed browser process; page reloaded on its own"
+    }
+
+    Test-Step "Ending the show removes every browser window" {
+        $show.View.Exit()
+        Assert (Wait-Until { (State).SlideShows -eq 0 -and @((State).Surfaces).Count -eq 0 } 10) "left: $($api.GetState())"
+        "no slide show surfaces remain"
+    }
+
+    if ($FullScreen) {
+        foreach ($presenter in $false, $true) {
+            $label = if ($presenter) { "Presenter View" } else { "Full-screen slide show" }
+            Test-Step $label {
+                if ($presenter -and [System.Windows.Forms.Screen]::AllScreens.Count -lt 2) { return "SKIP: needs two monitors" }
+                $settings.ShowType = 1
+                $settings.ShowPresenterView = $(if ($presenter) { -1 } else { 0 })
+                $fs = $settings.Run()
+                try {
+                    Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Visible -and $_.Loaded }).Count -eq 1 } 25) "not shown"
+                    $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
+                    Save-WindowScreenshot $fs.HWND (Join-Path $out ("fullscreen-" + $(if ($presenter) { "presenter" } else { "plain" }) + ".png"))
+                    "shown $($s.ScreenWidth)x$($s.ScreenHeight) at ($($s.ScreenX),$($s.ScreenY)) on the audience screen"
+                } finally { $fs.View.Exit(); Start-Sleep -Seconds 1 }
+            }
+        }
+    }
+
+    # ---------------------------------------------------------------------------------------
+    Test-Step "Editing view: activate and deactivate" {
+        $win = $ppt.ActiveWindow
+        $win.ViewType = 9
+        $win.View.GotoSlide(1)
+        $pres.Slides(1).Shapes(1).Select()
+        $api.ActivateSelected()
+        Assert (Wait-Until { @((State).Surfaces | Where-Object { $_.Mode -eq "editing" -and $_.Visible }).Count -eq 1 } 10) "not activated"
+        Start-Sleep -Seconds 3
+        $e = (State).Surfaces | Where-Object { $_.Mode -eq "editing" }
+        $sx = $win.PointsToScreenPixelsX($pres.Slides(1).Shapes(1).Left)
+        $sy = $win.PointsToScreenPixelsY($pres.Slides(1).Shapes(1).Top)
+        Save-WindowScreenshot $ppt.HWND (Join-Path $out "editing-active.png")
+        Assert ([math]::Abs($e.ScreenX - $sx) -le 2 -and [math]::Abs($e.ScreenY - $sy) -le 2) "at ($($e.ScreenX),$($e.ScreenY)) expected ($sx,$sy)"
+        $api.Deactivate()
+        Assert (@((State).Surfaces).Count -eq 0) "still active"
+        "aligned with the shape on screen ($sx,$sy); deactivated cleanly"
+    }
+
+    Test-Step "Capture Preview updates the picture" {
+        $pres.Slides(1).Shapes(1).Select()
+        $token = $api.CaptureSelectedPreview()
+        $r = $null
+        $null = Wait-Until { $script:r = $api.GetResult($token); [bool]$script:r } 40
+        Assert ($script:r -eq "true") "result '$($script:r)'"
+        "preview captured from the live page"
+    }
+
+    Test-Step "Unreachable website shows a friendly error (no blank rectangle)" {
+        $badId = $api.InsertWebPage($pres, 4, "https://liveweb-test-nonexistent.invalid/", "")
+        $show2 = $settings.Run()
+        $show2.View.GotoSlide(4)
+        $ok = Wait-Until { $s = Show-Surfaces | Where-Object { $_.Id -eq $badId }; $s -and $s.Error } 30
+        $s = Show-Surfaces | Where-Object { $_.Id -eq $badId }
+        Save-WindowScreenshot $show2.HWND (Join-Path $out "show-error.png")
+        $show2.View.Exit()
+        Assert $ok "no error reported: $($api.GetState())"
+        "error '$($s.Error)' shown on an explanatory overlay; screenshot show-error.png"
+    }
+
+} catch {
+    Record "Test run" "Fail" $_.Exception.Message
+} finally {
+    if ($ppt) { Close-TestPresentations $ppt }
+    $results | ConvertTo-Json | Set-Content (Join-Path $out "integration-results.json")
+    $md = @("| Scenario | Result | Detail |", "|---|---|---|") + ($results | ForEach-Object { "| $($_.Scenario) | $($_.Status) | $($_.Detail -replace '\|','/') |" })
+    $md | Set-Content (Join-Path $out "integration-results.md")
+    $pass = @($results | Where-Object Status -eq "Pass").Count
+    $fail = @($results | Where-Object Status -eq "Fail").Count
+    "INTEGRATION DONE: $pass passed, $fail failed, $(@($results | Where-Object Status -eq 'Skipped').Count) skipped"
+    Stop-Transcript | Out-Null
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+}
