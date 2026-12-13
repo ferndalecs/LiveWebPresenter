@@ -22,6 +22,18 @@
   add-in. Normal PowerPoint runs unelevated, so per-user registration works; this is documented.
 - **Registry views:** 32-bit Office reads `HKCU\Software\Classes\Wow6432Node\CLSID`, 64-bit reads
   `HKCU\Software\Classes\CLSID`. The (x64) MSI writes both explicitly.
+- **IDTExtensibility2 marshalling (verified, crash found and fixed):** the `custom` parameter must be
+  `[In, MarshalAs(SafeArray, VT_VARIANT)] ref Array`. Without the attribute the CLR fails fatally when
+  PowerPoint calls `OnConnection`; as `object[]` it fails because PowerPoint passes a 1-based array.
+  The declaration was checked against Microsoft's type library (`MSADDNDR.OLB`).
+- **Threading (verified):** calls from other processes into .NET COM objects arrive on COM worker
+  threads, so the automation interface marshals every call to PowerPoint's UI thread.
+- **Window classes (verified, PowerPoint 2021):** main window `PPTFrameClass` → `MDIClient` →
+  `mdiClass` (the slide editing area; older builds use a `paneClassDC` child). The slide show window
+  is also an `mdiClass` window; in a windowed show PowerPoint reserves width for an Office-drawn
+  `NUIScrollbar` and centres the slide in the rest, which the placement accounts for.
+- **Shutdown (verified):** wrappers on PowerPoint objects are released after a show ends and when a
+  presentation closes; otherwise PowerPoint can keep running invisibly after it is closed.
 - **Child windows and DPI:** a child window must share its parent's DPI awareness. Surfaces are
   created inside a `DpiScope` matching the PowerPoint window (`GetWindowDpiAwarenessContext`), so
   coordinates are device pixels in the parent's client space on every monitor and scaling.
@@ -97,5 +109,4 @@ PowerPoint callbacks are wrapped so an exception can't take PowerPoint down.
 | Embedded local sites | 25 MB compressed limit; online sites cannot be embedded. | Link to the folder instead. |
 | Keyboard | While a page has focus, keys go to the page; Esc returns focus (and still reaches the page). | Click outside the page to give PowerPoint the keyboard. |
 | Autoplay with sound | Allowed by default via Chromium's `--autoplay-policy`; when disabled, pages may need a click first. A hint says so; the add-in never claims sound is enabled when it isn't. | Settings → sound option (takes effect after restarting PowerPoint). |
-| Service workers | Not available for pages served from a local virtual host (WebView2 behaviour); available for normal https sites. | — |
 | PowerPoint for the web / Mac | Not supported (Windows COM add-in). | — |

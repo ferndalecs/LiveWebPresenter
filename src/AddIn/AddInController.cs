@@ -111,6 +111,23 @@ namespace LiveWebPresenter.AddIn
             _shows.Remove(session.Hwnd);
             session.Dispose();
             InvalidateRibbon();
+            ReleaseComReferences();
+        }
+
+        /// <summary>
+        /// Lets the CLR release the wrappers it holds on PowerPoint objects (slides, shapes, windows).
+        /// Without this, PowerPoint can keep running invisibly after it is closed, because those
+        /// objects still look referenced. Called after a show ends and when a presentation closes.
+        /// </summary>
+        public static void ReleaseComReferences()
+        {
+            UiThread.Post(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            });
         }
 
         private void OnSelectionChange(PowerPoint.Selection sel)
@@ -149,6 +166,7 @@ namespace LiveWebPresenter.AddIn
                 if (_editing != null) Deactivate();
                 foreach (var key in _knownOwners.Where(k => k.Value.StartsWith(SafeName(pres) + "|")).Select(k => k.Key).ToList())
                     _knownOwners.Remove(key);
+                ReleaseComReferences();
             });
         }
 

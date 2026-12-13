@@ -152,7 +152,7 @@ namespace LiveWebPresenter.UI
             e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
             e.Graphics.DrawImage(_background, ClientRectangle);
             if (_veil)
-                using (var veil = new SolidBrush(Color.FromArgb(205, BackColor))) e.Graphics.FillRectangle(veil, ClientRectangle);
+                using (var veil = new SolidBrush(Color.FromArgb(238, BackColor))) e.Graphics.FillRectangle(veil, ClientRectangle); // a hint of the preview, text stays legible
         }
     }
 }

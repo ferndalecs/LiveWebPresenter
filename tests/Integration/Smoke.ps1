@@ -12,7 +12,7 @@ Start-Transcript -Path (Join-Path $out "smoke.log") -Force | Out-Null
 . (Join-Path $PSScriptRoot "Common.ps1")
 try {
     $ppt, $api = Connect-PowerPointWithAddIn
-    "api version=$($api.Version) runtime=$($api.WebView2RuntimeVersion)"
+    "api version=$($api.GetVersion()) runtime=$($api.GetWebView2RuntimeVersion())"
     $pres = Register-TestPresentation $ppt.Presentations.Add(-1)
     $null = $pres.Slides.Add(1, 12)
     $id = $api.InsertWebPage($pres, 1, $Url, "")
@@ -21,15 +21,18 @@ try {
     $show = $pres.SlideShowSettings.Run()
     Start-Sleep -Seconds 8
     "state during show: " + $api.GetState()
-    Save-WindowScreenshot $show.HWND (Join-Path $out "smoke-show.png")
+    $h = Get-ShowHwnd $api
+    "show window class: " + [LwpWin]::ClassOf([IntPtr]$h)
+    Save-WindowScreenshot $h (Join-Path $out "smoke-show.png")
     $show.View.Exit()
     Start-Sleep -Seconds 2
     "state after show: " + $api.GetState()
-    Close-TestPresentations $ppt
     "SMOKE DONE"
 } catch {
     "SMOKE ERROR: $($_.Exception.Message)"
     $_.ScriptStackTrace
 } finally {
+    try { if ($show) { $show.View.Exit() } } catch { }
+    if ($ppt) { Close-TestPresentations $ppt }
     Stop-Transcript | Out-Null
 }

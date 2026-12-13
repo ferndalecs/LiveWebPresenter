@@ -26,7 +26,9 @@ if ($Unregister) {
 
 $full = (Resolve-Path $Path).Path
 $asmName = [System.Reflection.AssemblyName]::GetAssemblyName($full)
-$codeBase = ([Uri]$full).AbsoluteUri
+# Like regasm /codebase: file:/// plus the path with forward slashes, NOT percent-escaped
+# (the CLR does not unescape %20, so paths with spaces would fail to load).
+$codeBase = "file:///" + $full.Replace("\", "/")
 foreach ($k in $roots) {
     New-Item -Path $k -Force | Out-Null
     Set-ItemProperty $k -Name "(default)" -Value "LiveWebPresenter.AddIn.Connect"
@@ -49,6 +51,19 @@ New-Item -Path $addin -Force | Out-Null
 Set-ItemProperty $addin -Name "FriendlyName" -Value "LiveWeb Presenter"
 Set-ItemProperty $addin -Name "Description" -Value "Live, interactive web pages in PowerPoint slides."
 Set-ItemProperty $addin -Name "LoadBehavior" -Value 3 -Type DWord
+# Re-enable LiveWeb Presenter if PowerPoint hard-disabled it after a failed load (same as
+# File > Options > Add-ins > Disabled Items > Enable). Other add-ins' entries are left alone.
+$disabledKey = "HKCU:\Software\Microsoft\Office\16.0\PowerPoint\Resiliency\DisabledItems"
+$disabled = Get-ItemProperty $disabledKey -ErrorAction SilentlyContinue
+if ($disabled) {
+    foreach ($prop in $disabled.PSObject.Properties | Where-Object { $_.Value -is [byte[]] }) {
+        if ([Text.Encoding]::Unicode.GetString($prop.Value) -match "livewebpresenter") {
+            Remove-ItemProperty $disabledKey -Name $prop.Name
+            Write-Host "Re-enabled LiveWeb Presenter (removed PowerPoint 'Disabled Items' entry $($prop.Name))."
+        }
+    }
+}
+
 if ($DevMode) {
     $data = Join-Path $env:LOCALAPPDATA "LiveWebPresenter"
     New-Item -ItemType Directory -Force $data | Out-Null

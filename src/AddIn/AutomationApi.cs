@@ -15,7 +15,8 @@ namespace LiveWebPresenter.AddIn
 {
     /// <summary>
     /// Automation surface exposed as COMAddIns("LiveWebPresenter.Connect").Object. Lets scripts
-    /// insert web pages and read the add-in's live state; used by tests\Integration. It grants
+    /// insert web pages and read the add-in's live state; used by tests\Integration. Every member runs
+    /// on PowerPoint's UI thread (calls from other processes arrive on COM worker threads). It grants
     /// nothing beyond what automating PowerPoint already allows. Running script inside pages is
     /// only possible when the per-user test switch HKCU\Software\LiveWebPresenter\EnableTestHooks=1 is set.
     /// </summary>
@@ -28,24 +29,37 @@ namespace LiveWebPresenter.AddIn
 
         internal AutomationApi(AddInController controller) { _c = controller; }
 
-        public string Version => typeof(AutomationApi).Assembly.GetName().Version.ToString();
+        public string GetVersion() => typeof(AutomationApi).Assembly.GetName().Version.ToString();
 
-        public string WebView2RuntimeVersion => BrowserEnvironment.RuntimeVersion ?? "";
+        public string GetWebView2RuntimeVersion() => UiThread.Invoke(() => BrowserEnvironment.RuntimeVersion ?? "");
 
         /// <summary>Inserts a web page on the given slide (1-based) without showing the dialog. Returns the object id.</summary>
-        public string InsertWebPage(PowerPoint.Presentation presentation, int slideIndex, string url, string optionsJson)
+        public string InsertWebPage(object presentation, int slideIndex, string url, string optionsJson)
+        {
+            string name = PresentationName(presentation);
+            return UiThread.Invoke(() => InsertWebPageCore(name, slideIndex, url, optionsJson));
+        }
+
+        private string InsertWebPageCore(string presentationName, int slideIndex, string url, string optionsJson)
         {
             var n = UrlNormalizer.Normalize(url);
             if (!n.Success) throw new ArgumentException(n.Error);
             var cfg = ParseOptions(optionsJson);
             cfg.Kind = SourceKind.Url;
             cfg.Url = n.Url;
-            return InsertCore(presentation, slideIndex, cfg);
+            return InsertCore(FindPresentation(presentationName), slideIndex, cfg);
         }
 
         /// <summary>Inserts a local website folder; <paramref name="embed"/> packs it into the presentation.</summary>
-        public string InsertLocalWebsite(PowerPoint.Presentation presentation, int slideIndex, string folder, bool embed, string optionsJson)
+        public string InsertLocalWebsite(object presentationObject, int slideIndex, string folder, bool embed, string optionsJson)
         {
+            string name = PresentationName(presentationObject);
+            return UiThread.Invoke(() => InsertLocalCore(name, slideIndex, folder, embed, optionsJson));
+        }
+
+        private string InsertLocalCore(string presentationName, int slideIndex, string folder, bool embed, string optionsJson)
+        {
+            var presentation = FindPresentation(presentationName);
             var cfg = ParseOptions(optionsJson);
             cfg.Kind = SourceKind.LocalFolder;
             cfg.LocalPath = folder;
@@ -73,13 +87,35 @@ namespace LiveWebPresenter.AddIn
         }
 
         /// <summary>Runs a ribbon command by id (commands that open dialogs will wait for the user).</summary>
-        public void RunCommand(string commandId) => new Ribbon(_c).Execute(commandId);
+        public void RunCommand(string commandId) => UiThread.Invoke(() => new Ribbon(_c).Execute(commandId));
 
         /// <summary>Re-checks ids (as on save) and returns how many copies received new ids.</summary>
-        public int FixDuplicateIds(PowerPoint.Presentation presentation) => _c.FixDuplicateIds(presentation);
+        public int FixDuplicateIds(object presentation)
+        {
+            string name = PresentationName(presentation);
+            return UiThread.Invoke(() => _c.FixDuplicateIds(FindPresentation(name)));
+        }
+
+        // Parameters are 'object' because embedded interop types must not appear in IDispatch-exposed
+        // signatures. The caller's object is a proxy on this COM worker thread, so only its name is read
+        // here; the presentation is then looked up again on the UI thread.
+        private static string PresentationName(object o)
+        {
+            var p = o as PowerPoint.Presentation ?? throw new ArgumentException("Pass a PowerPoint Presentation object.");
+            return p.FullName;
+        }
+
+        private PowerPoint.Presentation FindPresentation(string fullName)
+        {
+            foreach (PowerPoint.Presentation p in _c.Application.Presentations)
+                if (string.Equals(p.FullName, fullName, StringComparison.OrdinalIgnoreCase)) return p;
+            throw new ArgumentException("Presentation not found: " + fullName);
+        }
 
         /// <summary>JSON snapshot of every live surface: editing and slide show.</summary>
-        public string GetState()
+        public string GetState() => UiThread.Invoke(GetStateCore);
+
+        private string GetStateCore()
         {
             var state = new StateDto { Surfaces = new List<SurfaceDto>() };
             if (_c.Editing != null) state.Surfaces.Add(Describe(_c.Editing.Surface, "editing", null));
@@ -108,7 +144,9 @@ namespace LiveWebPresenter.AddIn
         }
 
         /// <summary>Test hook: starts evaluating a script in a live page. Poll <see cref="GetResult"/> with the returned token.</summary>
-        public string StartEvaluate(string objectId, string script)
+        public string StartEvaluate(string objectId, string script) => UiThread.Invoke(() => StartEvaluateCore(objectId, script));
+
+        private string StartEvaluateCore(string objectId, string script)
         {
             if (!TestHooksEnabled) throw new UnauthorizedAccessException("Test hooks are disabled.");
             var surface = _c.Shows.Select(s => s.FindSurface(objectId)).FirstOrDefault(x => x != null)
@@ -123,16 +161,18 @@ namespace LiveWebPresenter.AddIn
             return token;
         }
 
-        public string GetResult(string token)
+        public string GetResult(string token) => UiThread.Invoke(() =>
         {
             string r;
             return _results.TryGetValue(token, out r) ? r : "ERROR: unknown token";
-        }
+        });
 
-        public void ActivateSelected() => _c.Activate();
-        public void Deactivate() => _c.Deactivate();
+        public void ActivateSelected() => UiThread.Invoke(() => _c.Activate());
+        public void Deactivate() => UiThread.Invoke(() => _c.Deactivate());
 
-        public string CaptureSelectedPreview()
+        public string CaptureSelectedPreview() => UiThread.Invoke(CaptureSelectedPreviewCore);
+
+        private string CaptureSelectedPreviewCore()
         {
             string token = Guid.NewGuid().ToString("N");
             _results[token] = null;
@@ -141,7 +181,9 @@ namespace LiveWebPresenter.AddIn
             return token;
         }
 
-        public bool SetMuted(string objectId, bool muted)
+        public bool SetMuted(string objectId, bool muted) => UiThread.Invoke(() => SetMutedCore(objectId, muted));
+
+        private bool SetMutedCore(string objectId, bool muted)
         {
             var surface = _c.Shows.Select(s => s.FindSurface(objectId)).FirstOrDefault(x => x != null)
                        ?? (_c.Editing?.Config.Id == objectId ? _c.Editing.Surface : null);

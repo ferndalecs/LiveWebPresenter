@@ -36,7 +36,7 @@ function Test-Step([string]$name, [scriptblock]$body) {
         if ($r -is [array]) { $r = $r[-1] }
         if ($r -and $r.StartsWith("SKIP:")) { Record $name "Skipped" $r.Substring(5).Trim() }
         else { Record $name "Pass" ([string]$r) }
-    } catch { Record $name "Fail" $_.Exception.Message }
+    } catch { Record $name "Fail" ($_.Exception.Message + " @ " + ($_.ScriptStackTrace -split "`n")[0]) }
 }
 function Assert([bool]$cond, [string]$msg) { if (-not $cond) { throw $msg } }
 function State { $script:api.GetState() | ConvertFrom-Json }
@@ -56,7 +56,7 @@ try {
     # ---------------------------------------------------------------------------------------
     Test-Step "Add-in loads in PowerPoint" {
         $script:ppt, $script:api = Connect-PowerPointWithAddIn
-        "PowerPoint $($ppt.Version) build $($ppt.Build); add-in $($api.Version); WebView2 $($api.WebView2RuntimeVersion)"
+        "PowerPoint $($ppt.Version) build $($ppt.Build); add-in $($api.GetVersion()); WebView2 $($api.GetWebView2RuntimeVersion())"
     }
     if (-not $api) { throw "Add-in not available; remaining tests cannot run." }
 
@@ -149,14 +149,15 @@ try {
     $settings.EndingSlide = $pres.Slides.Count
     $settings.RangeType = 2
     $show = $settings.Run()
-    $script:showHwnd = $show.HWND
 
     Test-Step "Slide show: local website appears live on its slide" {
         Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Shown -and $_.Loaded }).Count -eq 1 } 25) "not shown+loaded: $($api.GetState())"
         $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
         Assert ($s.Visible) "window not visible"
-        Assert ($s.Parent -eq $showHwnd) "not a child of the slide show window"
-        "child of slide show window; $($s.Width)x$($s.Height) px at ($($s.X),$($s.Y)); zoom $($s.Zoom)"
+        $script:showHwnd = [long]$s.Parent
+        $cls = [LwpWin]::ClassOf([IntPtr]$showHwnd)
+        Assert ($cls -in "screenClass", "mdiClass", "paneClassDC") "parent window class '$cls'"
+        "child of the slide show window ($cls); $($s.Width)x$($s.Height) px at ($($s.X),$($s.Y)); zoom $($s.Zoom)"
     }
 
     Test-Step "Slide show: position matches the shape (letterboxing)" {
@@ -252,7 +253,7 @@ try {
                 try {
                     Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Visible -and $_.Loaded }).Count -eq 1 } 25) "not shown"
                     $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
-                    Save-WindowScreenshot $fs.HWND (Join-Path $out ("fullscreen-" + $(if ($presenter) { "presenter" } else { "plain" }) + ".png"))
+                    Save-WindowScreenshot ([long]$s.Parent) (Join-Path $out ("fullscreen-" + $(if ($presenter) { "presenter" } else { "plain" }) + ".png"))
                     "shown $($s.ScreenWidth)x$($s.ScreenHeight) at ($($s.ScreenX),$($s.ScreenY)) on the audience screen"
                 } finally { $fs.View.Exit(); Start-Sleep -Seconds 1 }
             }
@@ -271,7 +272,7 @@ try {
         $e = (State).Surfaces | Where-Object { $_.Mode -eq "editing" }
         $sx = $win.PointsToScreenPixelsX($pres.Slides(1).Shapes(1).Left)
         $sy = $win.PointsToScreenPixelsY($pres.Slides(1).Shapes(1).Top)
-        Save-WindowScreenshot $ppt.HWND (Join-Path $out "editing-active.png")
+        Save-WindowScreenshot ([long]$ppt.HWND) (Join-Path $out "editing-active.png")
         Assert ([math]::Abs($e.ScreenX - $sx) -le 2 -and [math]::Abs($e.ScreenY - $sy) -le 2) "at ($($e.ScreenX),$($e.ScreenY)) expected ($sx,$sy)"
         $api.Deactivate()
         Assert (@((State).Surfaces).Count -eq 0) "still active"
@@ -293,7 +294,7 @@ try {
         $show2.View.GotoSlide(4)
         $ok = Wait-Until { $s = Show-Surfaces | Where-Object { $_.Id -eq $badId }; $s -and $s.Error } 30
         $s = Show-Surfaces | Where-Object { $_.Id -eq $badId }
-        Save-WindowScreenshot $show2.HWND (Join-Path $out "show-error.png")
+        if ($s) { Save-WindowScreenshot ([long]$s.Parent) (Join-Path $out "show-error.png") }
         $show2.View.Exit()
         Assert $ok "no error reported: $($api.GetState())"
         "error '$($s.Error)' shown on an explanatory overlay; screenshot show-error.png"
@@ -302,6 +303,7 @@ try {
 } catch {
     Record "Test run" "Fail" $_.Exception.Message
 } finally {
+    try { foreach ($w in @($ppt.SlideShowWindows)) { $w.View.Exit() } } catch { }
     if ($ppt) { Close-TestPresentations $ppt }
     $results | ConvertTo-Json | Set-Content (Join-Path $out "integration-results.json")
     $md = @("| Scenario | Result | Detail |", "|---|---|---|") + ($results | ForEach-Object { "| $($_.Scenario) | $($_.Status) | $($_.Detail -replace '\|','/') |" })

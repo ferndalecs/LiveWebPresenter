@@ -43,6 +43,13 @@ Studio to `POWERPNT.EXE` (Managed (.NET Framework 4.x) code).
   `tests\Integration\run-integration.cmd` (add `-FullScreen` for full-screen and Presenter View).
   From an elevated prompt use `explorer.exe "<repo>\tests\Integration\run-integration.cmd"`.
   Results: `tests\Integration\results\integration-results.md`.
+- Other unelevated test launchers in `tests\Integration`: `run-unelevated.cmd` (smoke test),
+  `installer-test.cmd` (MSI install/uninstall/reinstall), `bundle-test.cmd` (Setup.exe),
+  `shutdown-test.cmd` / `shutdown-test-show.cmd` (PowerPoint exits after Quit), `com-activation.cmd`.
+  All tests refuse to start while PowerPoint is open and only close presentations they created.
+- Start-up tracing: with `register-dev.ps1 -DevMode`, the add-in writes
+  `%LOCALAPPDATA%\LiveWebPresenter\startup-trace.txt` (static constructor → OnConnection → ribbon),
+  which pinpoints load failures before the normal log is available.
 - Test website: `TestWebsite\index.html`; every card shows PASS / FAIL / TRY IT.
 - Manual plan: [TEST_RESULTS.md](TEST_RESULTS.md#manual-test-plan).
 

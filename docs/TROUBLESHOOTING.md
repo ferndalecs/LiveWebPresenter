@@ -7,7 +7,7 @@ cookies or page contents). Logs: `%LOCALAPPDATA%\LiveWebPresenter\Logs`. The scr
 | Symptom | Cause | Fix |
 |---|---|---|
 | No **LiveWeb** tab | Add-in not loaded, disabled by PowerPoint, or PowerPoint runs as administrator | Start PowerPoint normally (not "Run as administrator"). File → Options → Add-ins → *COM Add-ins* → Go → tick LiveWeb Presenter. Check *Disabled Items* in the same Manage list. Reinstall or Repair. |
-| PowerPoint says the add-in caused a problem / was disabled | A start-up failure | Re-enable under Disabled Items, turn on the log, restart PowerPoint and check the log. |
+| PowerPoint says the add-in caused a problem / was disabled | A start-up failure. PowerPoint then records LiveWeb under *Disabled Items* and skips it on later starts, even after the cause is fixed | File → Options → Add-ins → Manage: *Disabled Items* → Go → select LiveWeb Presenter → Enable. `scripts\show-diagnostics.ps1` lists disabled items; `scripts\register-dev.ps1` re-enables LiveWeb (only) for development builds. |
 | "Microsoft Edge WebView2 Runtime is missing" | Runtime not installed or removed | Run Setup.exe again, or install the Evergreen runtime from Microsoft. |
 | Blank or grey area in editing view | The page is not active; you see the preview picture | Double-click it to activate. Use Capture Preview to refresh the picture. |
 | "Website not found" / "No internet connection" | DNS or network problem | Check the connection; Retry. Use *Show saved preview* to continue the talk. |

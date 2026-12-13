@@ -31,8 +31,15 @@ namespace LiveWebPresenter.AddIn
 
         static Connect()
         {
-            // PowerPoint's AppDomain probes its own folder; find our dependencies next to this DLL.
+            // Only framework types here: LiveWebPresenter.Core and WebView2 must not be needed
+            // before the resolver below is in place.
+            EarlyTrace("static constructor");
             AppDomain.CurrentDomain.AssemblyResolve += ResolveFromAddInFolder;
+        }
+
+        public Connect()
+        {
+            EarlyTrace("instance created");
         }
 
         private static Assembly ResolveFromAddInFolder(object sender, ResolveEventArgs args)
@@ -44,29 +51,69 @@ namespace LiveWebPresenter.AddIn
                     return null;
                 string dir = Path.GetDirectoryName(typeof(Connect).Assembly.Location);
                 string path = Path.Combine(dir, name + ".dll");
+                EarlyTrace("resolve " + name + (File.Exists(path) ? " (found)" : " (missing)"));
                 return File.Exists(path) ? Assembly.LoadFrom(path) : null;
             }
             catch { return null; }
         }
 
-        public void OnConnection(object application, ext_ConnectMode connectMode, object addInInst, ref Array custom)
+        private static bool? _traceOn;
+
+        /// <summary>
+        /// Start-up trace that depends on nothing but the .NET Framework, for diagnosing load
+        /// failures before the normal log is available. On only with the dev/test switch
+        /// (HKCU\Software\LiveWebPresenter\EnableTestHooks = 1) or LIVEWEB_LOG=1.
+        /// </summary>
+        internal static void EarlyTrace(string step)
         {
             try
             {
-                UiThread.Initialize();
-                Application.EnableVisualStyles();
-                var app = (PowerPoint.Application)application;
-                _controller = new AddInController(app);
-                _controller.Start();
-                _ribbon = new Ribbon(_controller);
-                // Exposes a small automation surface (COMAddIn.Object) used by the integration tests.
-                ((Office.COMAddIn)addInInst).Object = new AutomationApi(_controller);
+                if (_traceOn == null)
+                {
+                    bool on = Environment.GetEnvironmentVariable("LIVEWEB_LOG") == "1";
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\LiveWebPresenter"))
+                        on |= k?.GetValue("EnableTestHooks") is int v && v == 1;
+                    _traceOn = on;
+                }
+                if (_traceOn != true) return;
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiveWebPresenter");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "startup-trace.txt"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " [" + System.Diagnostics.Process.GetCurrentProcess().Id + "] " + step + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        public void OnConnection(object application, ext_ConnectMode connectMode, object addInInst, ref Array custom)
+        {
+            EarlyTrace("OnConnection " + connectMode);
+            try
+            {
+                StartUp(application, addInInst);
             }
             catch (Exception ex)
             {
                 Log.Enabled = true;
                 Log.Error("Add-in failed to start", ex);
             }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private void StartUp(object application, object addInInst)
+        {
+            EarlyTrace("UiThread.Initialize");
+            UiThread.Initialize();
+            EarlyTrace("EnableVisualStyles");
+            Application.EnableVisualStyles();
+            var app = (PowerPoint.Application)application;
+            EarlyTrace("AddInController.Start");
+            _controller = new AddInController(app);
+            _controller.Start();
+            _ribbon = new Ribbon(_controller);
+            EarlyTrace("COMAddIn.Object");
+            // Exposes a small automation surface (COMAddIn.Object) used by the integration tests.
+            if (addInInst is Office.COMAddIn comAddIn) comAddIn.Object = new AutomationApi(_controller);
+            EarlyTrace("OnConnection done");
         }
 
         public void OnDisconnection(ext_DisconnectMode removeMode, ref Array custom) => Shutdown();
@@ -76,19 +123,35 @@ namespace LiveWebPresenter.AddIn
 
         private void Shutdown()
         {
-            try { _controller?.Dispose(); } catch (Exception ex) { Log.Error("Shutdown failed", ex); }
+            if (_controller == null) return;
+            EarlyTrace("Shutdown");
+            var app = _controller.Application;
+            try { _controller.Dispose(); } catch (Exception ex) { Log.Error("Shutdown failed", ex); }
             _controller = null;
+            _ribbon = null;
             UiThread.Shutdown();
+            // Release every runtime-callable wrapper we hold on PowerPoint objects, otherwise PowerPoint
+            // can stay running invisibly after the user (or an automation client) closes it.
+            try { if (app != null) Marshal.FinalReleaseComObject(app); } catch { }
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
         }
 
         // ---- IRibbonExtensibility and callbacks (called by Office through IDispatch) --------
+        // Callback parameters are typed 'object': this class is exposed through an IDispatch class
+        // interface, and embedded (NoPIA) interop types must not appear in such signatures — the
+        // CLR fails fatally when it has to describe them to a native caller.
 
-        public string GetCustomUI(string ribbonId) => Ribbon.LoadXml();
+        public string GetCustomUI(string ribbonId) { Trace("GetCustomUI"); return Ribbon.LoadXml(); }
 
-        public void Ribbon_Load(Office.IRibbonUI ui) => _ribbon?.OnLoad(ui);
-        public void OnAction(Office.IRibbonControl control) => _ribbon?.OnAction(control);
-        public bool GetEnabled(Office.IRibbonControl control) => _ribbon?.GetEnabled(control) ?? false;
-        public bool GetVisible(Office.IRibbonControl control) => _ribbon?.GetVisible(control) ?? false;
-        public object LoadImage(string imageId) => Ribbon.LoadImage(imageId);
+        public void Ribbon_Load(object ui) { Trace("Ribbon_Load"); _ribbon?.OnLoad((Office.IRibbonUI)ui); }
+        public void OnAction(object control) => _ribbon?.OnAction((Office.IRibbonControl)control);
+        public bool GetEnabled(object control) => _ribbon?.GetEnabled((Office.IRibbonControl)control) ?? false;
+        public bool GetVisible(object control) => _ribbon?.GetVisible((Office.IRibbonControl)control) ?? false;
+        public object LoadImage(string imageId) { Trace("LoadImage " + imageId); return Ribbon.LoadImage(imageId); }
+
+        private static void Trace(string step) => EarlyTrace(step);
     }
 }

@@ -8,7 +8,7 @@ Legend: **Tested** = verified on real software (see TEST_RESULTS.md) · **Partia
 | PowerPoint version | 32-bit | 64-bit |
 |--------------------|--------|--------|
 | 2021               | Not tested | Not tested (same build family as 2021 LTSC) |
-| 2021 LTSC          | Not tested | **Pending:** installed on the development machine (16.0.14334.21048, Click-to-Run); add-in load verified up to COM registration; live tests awaiting the integration run |
+| 2021 LTSC          | Not tested | **Tested** (16.0.14334.21048, Click-to-Run): 21/21 integration scenarios, installer install/uninstall. Full-screen and Presenter View not yet run (see TEST_RESULTS.md) |
 | 2024               | Not tested | Not tested |
 | 2024 LTSC          | Not tested | Not tested |
 | Microsoft 365      | Not tested | Not tested |
@@ -32,11 +32,16 @@ registers both registry views. 32-bit PowerPoint was not available for testing.
 
 ## File formats
 
-.pptx, .pptm, .ppsx (and .potx templates) store objects in shape tags; verified by the integration
-suite once run. Legacy .ppt (97–2003) keeps tags but custom XML parts (embedded local websites) are
+.pptx, .pptm and .ppsx store objects in shape tags: **tested** (save/reopen .pptx; tags preserved
+in .ppsx and .pptm copies). .potx templates: not tested (same mechanism). Legacy .ppt (97–2003) keeps tags but custom XML parts (embedded local websites) are
 not supported in that format: use .pptx.
 
 ## Displays
 
-Designed for: multiple monitors, Presenter View, mixed DPI (100–300%), 16:9 and 4:3 slides,
-windowed ("browsed by an individual") shows. Status: see TEST_RESULTS.md.
+| Scenario | Status |
+|---|---|
+| Windowed ("browsed by an individual") show at 125% scaling | **Tested** — pixel-accurate placement verified from a screenshot |
+| Editing view at 125% scaling | **Tested** — live page aligned with the shape |
+| Full screen, Presenter View, two monitors | Not tested (supported by design; `run-integration.cmd -FullScreen`) |
+| Mixed DPI across monitors, display swap | Not tested |
+| 4:3 slides | Unit-tested maths only (letterbox/pillarbox) |

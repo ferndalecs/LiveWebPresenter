@@ -289,6 +289,7 @@ namespace LiveWebPresenter.Browser
                     var __ = SuspendAsync();
                 }
             }
+            catch (InvalidOperationException) { _controllerDead = true; } // window already destroyed (show ended)
             catch (Exception ex) { Log.Warn("Hide failed: " + ex.Message); }
         }
 

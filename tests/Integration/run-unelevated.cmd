@@ -4,4 +4,4 @@ rem When started from an elevated prompt, launch it through Explorer instead:  e
 cd /d "%~dp0"
 set SCRIPT=%1
 if "%SCRIPT%"=="" set SCRIPT=Smoke.ps1
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0%SCRIPT%"
+powershell.exe -WindowStyle Minimized -NoProfile -ExecutionPolicy Bypass -File "%~dp0%SCRIPT%"

@@ -10,10 +10,11 @@ Environment: Windows 11 Pro 10.0.26200 (x64), PowerPoint 2021 LTSC 16.0.14334.21
 
 | Item | Result | Evidence |
 |---|---|---|
-| `build.ps1` end to end (restore, compile, tests, MSI, Setup.exe) | **Pass** | 0 warnings, 0 errors; `dist\LiveWebPresenter-1.0.0.msi` (856 KB), `dist\LiveWebPresenter-Setup-1.0.0.exe` (3.4 MB) |
+| `build.ps1` end to end (restore, compile, tests, MSI, Setup.exe) | **Pass** | 0 warnings, 0 errors; `dist\LiveWebPresenter-1.0.0.msi` (860 KB), `dist\LiveWebPresenter-Setup-1.0.0.exe` (3.4 MB) |
 | MSI contents | **Pass** | Decompiled: per-user scope, COM registration in both registry views, CodeBase bound to installed DLL, 10 files |
 | WebView2 bootstrapper authenticity | **Pass** | Authenticode valid, signed by Microsoft Corporation (checked by the build) |
 | Offline Setup.exe | **Not tested** | Requires Microsoft's standalone runtime installers in `installer\redist` |
+| Elevation behaviour | **Verified** | PowerPoint started *as administrator* does not load per-user add-ins (Windows rule); normal PowerPoint does. Documented in INSTALL.md. |
 | Code signing | **Not tested** | No certificate available (none created, by design) |
 
 ## 2. Automated unit tests
@@ -25,19 +26,70 @@ presets, zoom steps, id generation and duplicate detection, error mapping and wo
 resolution and traversal protection, broad-folder refusal, packaging round-trip, zip-slip
 rejection, XML packaging, trust store, settings persistence and damaged settings file.
 
-## 3. Test website in Chromium
+## 3. Test website
 
-`TestWebsite\index.html` served over HTTP and loaded in a Chromium browser (Claude's built-in
-browser pane, not WebView2-in-PowerPoint): **19 pass, 0 fail, 3 manual** (button, text input,
-dropdown need a person), Service Worker = *info* (registration not permitted in that context).
-Renderer reported: ANGLE / Direct3D 11 on NVIDIA GeForce RTX 3070.
+| Where | Result |
+|---|---|
+| **Inside PowerPoint** (WebView2 in a slide show, local site served through the virtual host) | **20 pass, 0 fail, 3 manual** — CSS, classic and module JS, JPEG/PNG/SVG/WebP/AVIF/animated GIF, nested-folder asset, WOFF2 web font, CSS animation, canvas animation (72 fps), WebGL, Web Audio (AudioContext running), MP3 + WAV, MP4 (H.264) + WebM (VP9), scrolling area, dynamic updates, local JSON via fetch() and XHR, WebAssembly, Web Worker, local/session storage, Service Worker registration. Manual cards (button, text input, dropdown) need a person. |
+| Chromium browser pane, served over HTTP (pre-check) | 19 pass, 0 fail, 3 manual; Service Worker reported *info* (not permitted in that preview context). |
 
-## 4. Integration in real PowerPoint
+## 4. Integration in real PowerPoint (automated)
 
-| Scenario | Result | Evidence |
+PowerPoint 2021 LTSC 64-bit, windowed slide show, run unelevated with
+`tests\Integration\run-integration.cmd`. Final run: **21 passed, 0 failed, 0 skipped**.
+PowerPoint exited normally afterwards (no leftover process).
+
+| Scenario | Result | Detail |
 |---|---|---|
-| Add-in registration read by PowerPoint | **Partial** | Registry verified. An elevated PowerPoint (started from an elevated automation session) does not load per-user COM add-ins: confirmed Windows behaviour, documented. |
-| All scenarios of `tests\Integration\Run-IntegrationTests.ps1` | **Not tested yet** | Needs PowerPoint closed and an unelevated run; awaiting the user's go-ahead because it opens PowerPoint windows on screen. |
+| Add-in loads in PowerPoint | Pass | PowerPoint 16.0 build 14334; add-in 1.0.0.0; WebView2 159.0.4402.55 |
+| Insert local website (embedded) | Pass | id lwp-…; package embedded as custom XML part |
+| Insert public website | Pass | id lwp-…, url stored, startMuted honoured |
+| Fallback for computers without the add-in (link, alt text, preview fill) | Pass | picture fill; alt text set; click-through link 'https://example.com/' |
+| Duplicate slide gets a new id | Pass | copy re-identified (lwp-…); settings copied with it |
+| Copy web page to another presentation | Pass | settings travelled with the shape; embedded website copied on save |
+| Save, close and reopen (.pptx) | Pass | config and id restored from roundtrip.pptx |
+| Save as slide show (.ppsx) and macro-enabled (.pptm) | Pass | tags preserved in .ppsx and .pptm |
+| Slide show: local website appears live on its slide | Pass | child of the slide show window (mdiClass); 1375x773 px at (253,97); zoom 1.074 |
+| Slide show: position matches the shape (letterboxing) | Pass | aspect ratio matches (1.779); screenshot show-local-site.png |
+| Test website feature checks (inside PowerPoint) | Pass | 20 passed, 0 failed, 3 manual (details in testsite-results.json) |
+| Audio plays on the slide | Pass | WebView2 reports audio playing |
+| Next slide hides the page and stops its audio | Pass | hidden, muted, media paused=true |
+| Public website shows live (slide 2) | Pass | loaded https://example.com/, muted=True |
+| Return to previous slide keeps website state | Pass | same page instance (1 navigation); page-load counter kept |
+| Rapid slide changes leave only the current slide's page | Pass | no page from other slides visible after 12 rapid changes |
+| Browser process crash is recovered automatically | Pass | killed browser process; page reloaded on its own |
+| Ending the show removes every browser window | Pass | no slide show surfaces remain |
+| Editing view: activate and deactivate | Pass | aligned with the shape on screen (830,513); deactivated cleanly |
+| Capture Preview updates the picture | Pass | preview captured from the live page |
+| Unreachable website shows a friendly error (no blank rectangle) | Pass | error 'DnsFailure' shown on an explanatory overlay; screenshot show-error.png |
+
+Screenshots (`tests\Integration\results\*.png`) are rendered by PowerPoint's own window
+(PrintWindow), so they never contain other applications.
+
+### Installer (automated, `Test-Installer.ps1` and `Test-Bundle.ps1`, run unelevated)
+
+| Check | Result |
+|---|---|
+| MSI per-user silent install (`msiexec /i … /qn`), no elevation | **Pass** (exit 0) |
+| Files in `%LOCALAPPDATA%\Programs\LiveWeb Presenter` (DLLs, x86/x64 loaders, help, notices) | **Pass** |
+| COM registration in both registry views + PowerPoint add-in key (LoadBehavior 3) | **Pass** |
+| Installed add-in shows a live page in a slide show (smoke test) | **Pass** |
+| Uninstall removes registration and files | **Pass** |
+| Reinstall + uninstall (second round) | **Pass** |
+| `Setup.exe /quiet` install, Apps entry with repair/uninstall, `Setup.exe /uninstall` | **Pass** |
+| Setup.exe installing the WebView2 Runtime when missing | **Not tested** (runtime already present; the bundle detected it and skipped the step) |
+
+### Problems found by integration testing and fixed
+
+| Problem | Cause | Fix |
+|---|---|---|
+| PowerPoint crashed on start-up (".NET Runtime internal error 0x80131506", "Exception Processing Message 0xc0000005") | Hand-declared `IDTExtensibility2` lacked `[MarshalAs(SafeArray, VT_VARIANT)]` on `custom`; the CLR failed while marshalling PowerPoint's native call to `OnConnection` | Declaration now matches Microsoft's Extensibility.dll / type library (verified by importing `MSADDNDR.OLB`); `System.Array` kept because PowerPoint passes a 1-based SAFEARRAY |
+| Add-in failed to load from a path with spaces (dev registration only) | CodeBase written as an escaped URI (`%20`) | Dev script writes the plain path like regasm; the MSI always used the plain path |
+| Automation calls touched WebView2 off the UI thread | .NET COM objects are free-threaded; cross-process calls arrive on COM worker threads | Every automation member marshals to PowerPoint's UI thread |
+| Embedded interop types in IDispatch-exposed signatures | Risky for the CLR's type-info generation | Ribbon callbacks and automation parameters typed `object` |
+| Live page not found in editing view | PowerPoint 2021 draws the slide in an `mdiClass` window, not `paneClassDC` | Pane search accepts both; picks the innermost window covering the shape |
+| Live page 10 px off in **windowed** slide shows | PowerPoint reserves room for its own scrollbar and centres the slide in the remaining width | Slide area excludes the scrollbar width (DPI-scaled); verified pixel-accurate from a screenshot |
+| PowerPoint stayed running invisibly after closing, once a slide show had run | Wrappers on show-window/presentation objects kept them referenced | Released on show end and presentation close |
 
 ## 5. Manual test plan
 
@@ -67,3 +119,14 @@ Run on each row of the compatibility matrix. Record Pass/Fail/Partial with notes
 | M20 | Without add-in | Open on a PC without it | Preview picture; click opens link in browser |
 | M21 | Unfamiliar file | Open a file made by another user | Trust prompt before loading |
 | M22 | Uninstall/reinstall | Settings → Apps → Uninstall, then Setup.exe | Clean removal; works again after reinstall |
+
+## 6. Not tested (no environment available, or needs a person)
+
+- PowerPoint 2021 retail, 2024, 2024 LTSC, Microsoft 365; any **32-bit** PowerPoint.
+- Windows 10.
+- **Full-screen slide show and Presenter View** on this machine's two monitors (the automated
+  suite supports them with `-FullScreen`; not run, as it takes over both displays).
+- Mixed-DPI multi-monitor moves and display swaps (M15), touch input.
+- Manual interaction checks (M5 typing/clicking, M6 listening), the Insert/Edit dialog UI,
+  Settings and trust prompt by hand, keyboard Esc/focus behaviour during a live show.
+- Real network loss (simulated instead with an unresolvable host), WebView2 installation by Setup.exe.

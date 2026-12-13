@@ -27,7 +27,7 @@ namespace LiveWebPresenter.AddIn
         }
 
         private readonly AddInController _owner;
-        private readonly PowerPoint.Presentation _presentation;
+        private PowerPoint.Presentation _presentation;
         private readonly Dictionary<string, LiveItem> _items = new Dictionary<string, LiveItem>();
         private readonly HashSet<string> _deniedTrustKeys;
         private readonly WindowEventWatcher _watcher;
@@ -173,8 +173,8 @@ namespace LiveWebPresenter.AddIn
 
         private PixelRect RectFor(WebShapeInfo info)
         {
-            var client = WindowFinder.ClientRect(Hwnd);
-            _lastClient = client;
+            var client = WindowFinder.SlideShowArea(Hwnd);
+            _lastClient = WindowFinder.ClientRect(Hwnd);
             var bounds = info.Config.FitToSlide ? LayoutMath.FitToSlide(SlideWidth, SlideHeight) : info.Bounds;
             return LayoutMath.MapToLetterboxedSlide(client.Width, client.Height, SlideWidth, SlideHeight, bounds);
         }
@@ -235,6 +235,12 @@ namespace LiveWebPresenter.AddIn
         public BrowserSurface FindSurface(string id) =>
             _items.Values.Where(i => i.Info.Config.Id == id || i.RuntimeKey == id).Select(i => i.Surface).FirstOrDefault();
 
+        private static void ReleaseRcw(object o)
+        {
+            try { if (o != null && System.Runtime.InteropServices.Marshal.IsComObject(o)) System.Runtime.InteropServices.Marshal.ReleaseComObject(o); }
+            catch { }
+        }
+
         public void Dispose()
         {
             if (_disposed) return;
@@ -246,8 +252,13 @@ namespace LiveWebPresenter.AddIn
             {
                 try { item.Surface.HideSurface(); item.Surface.Dispose(); }
                 catch (Exception ex) { Log.Warn("Disposing surface: " + ex.Message); }
+                item.Info.Shape = null;
             }
             _items.Clear();
+            // Drop our references to PowerPoint objects so the show window and presentation can go away.
+            ReleaseRcw(_window);
+            _window = null;
+            _presentation = null;
             Log.Info("Slide show session ended; all browser surfaces released.");
         }
     }

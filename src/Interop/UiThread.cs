@@ -42,6 +42,20 @@ namespace LiveWebPresenter.Interop
             catch (InvalidOperationException) { }
         }
 
+        /// <summary>
+        /// Runs a function on the UI thread and returns its result. Needed for calls that arrive from
+        /// other processes (automation): .NET COM objects are free-threaded, so such calls come in on
+        /// COM worker threads, where PowerPoint objects and WebView2 must not be used.
+        /// </summary>
+        public static T Invoke<T>(Func<T> func)
+        {
+            if (IsUiThread || _marshal == null) return func();
+            object result = _marshal.Invoke(func);
+            return (T)result;
+        }
+
+        public static void Invoke(Action action) => Invoke<object>(() => { action(); return null; });
+
         public static void Shutdown()
         {
             try { _marshal?.Dispose(); } catch { }
