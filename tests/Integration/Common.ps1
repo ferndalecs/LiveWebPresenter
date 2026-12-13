@@ -98,3 +98,9 @@ function Get-ShowHwnd($api) {
     $s = @(($api.GetState() | ConvertFrom-Json).Surfaces | Where-Object { $_.Mode -eq "slideshow" -and $_.Parent }) | Select-Object -First 1
     if ($s) { return [long]$s.Parent } else { return 0 }
 }
+
+function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    while ((Get-Date) -lt $deadline) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}

@@ -119,9 +119,9 @@ namespace LiveWebPresenter.Interop
             if (hwnd == IntPtr.Zero) return "0";
             NativeMethods.RECT r;
             NativeMethods.GetWindowRect(hwnd, out r);
-            uint dpi = 0;
-            try { dpi = NativeMethods.GetDpiForWindow(hwnd); } catch { }
-            return $"0x{hwnd.ToInt64():X} {NativeMethods.ClassNameOf(hwnd)} [{r.Left},{r.Top} {r.Width}x{r.Height}] dpi={dpi}";
+            uint dpi = 0; int awareness = -1;
+            try { dpi = NativeMethods.GetDpiForWindow(hwnd); awareness = NativeMethods.GetAwarenessFromDpiAwarenessContext(NativeMethods.GetWindowDpiAwarenessContext(hwnd)); } catch { }
+            return $"0x{hwnd.ToInt64():X} {NativeMethods.ClassNameOf(hwnd)} [{r.Left},{r.Top} {r.Width}x{r.Height}] dpi={dpi} windowAwareness={awareness}";
         }
     }
 }

@@ -35,9 +35,20 @@ rejection, XML packaging, trust store, settings persistence and damaged settings
 
 ## 4. Integration in real PowerPoint (automated)
 
-PowerPoint 2021 LTSC 64-bit, windowed slide show, run unelevated with
-`tests\Integration\run-integration.cmd`. Final run: **21 passed, 0 failed, 0 skipped**.
-PowerPoint exited normally afterwards (no leftover process).
+PowerPoint 2021 LTSC 64-bit, run unelevated with `tests\Integration\run-integration-fullscreen.cmd`
+(windowed show + full-screen + Presenter View on two monitors: primary 125% scaling, second monitor
+1920x1080 at 100%). Final run: **23 passed, 0 failed, 0 skipped**. PowerPoint exited normally afterwards.
+
+Additional rows from that run:
+
+| Scenario | Result | Detail |
+|---|---|---|
+| Slide show: position matches the shape | Pass | WebView2 fills the surface (1375x773 device px); page viewport 1024 CSS px (shape width x 4/3, as designed) |
+| Full-screen slide show | Pass | Audience monitor \\.\DISPLAY7 (100%); WebView2 fills the surface (1536x864 device px); viewport 1024 CSS px |
+| Presenter View | Pass | Live page only on the audience monitor; WebView2 fills the surface (1536x864); viewport 1024 CSS px |
+
+The full-screen result was also checked against a capture of the audience monitor itself (taken
+only while the slide show covered that whole monitor): the page fills the shape's area exactly.
 
 | Scenario | Result | Detail |
 |---|---|---|
@@ -90,6 +101,7 @@ Screenshots (`tests\Integration\results\*.png`) are rendered by PowerPoint's own
 | Live page not found in editing view | PowerPoint 2021 draws the slide in an `mdiClass` window, not `paneClassDC` | Pane search accepts both; picks the innermost window covering the shape |
 | Live page 10 px off in **windowed** slide shows | PowerPoint reserves room for its own scrollbar and centres the slide in the remaining width | Slide area excludes the scrollbar width (DPI-scaled); verified pixel-accurate from a screenshot |
 | PowerPoint stayed running invisibly after closing, once a slide show had run | Wrappers on show-window/presentation objects kept them referenced | Released on show end and presentation close |
+| Live page clipped to 80% in **full-screen / Presenter View on a monitor with different scaling** (100% monitor, 125% primary) | The full-screen show window is per-monitor DPI aware while PowerPoint's thread is system aware; geometry, WinForms docking and WebView2's own window sizing ran in the thread's context and Windows scaled them | Geometry measured, child windows laid out and WebView2 bounds set inside the target window's DPI context; regression check added (WebView2 window must equal the surface) |
 
 ## 5. Manual test plan
 
@@ -124,9 +136,8 @@ Run on each row of the compatibility matrix. Record Pass/Fail/Partial with notes
 
 - PowerPoint 2021 retail, 2024, 2024 LTSC, Microsoft 365; any **32-bit** PowerPoint.
 - Windows 10.
-- **Full-screen slide show and Presenter View** on this machine's two monitors (the automated
-  suite supports them with `-FullScreen`; not run, as it takes over both displays).
-- Mixed-DPI multi-monitor moves and display swaps (M15), touch input.
+- Moving a running show between monitors / "swap displays" during a show (M15), touch input.
+- Editing view on the secondary (100%) monitor.
 - Manual interaction checks (M5 typing/clicking, M6 listening), the Insert/Edit dialog UI,
   Settings and trust prompt by hand, keyboard Esc/focus behaviour during a live show.
 - Real network loss (simulated instead with an unresolvable host), WebView2 installation by Setup.exe.

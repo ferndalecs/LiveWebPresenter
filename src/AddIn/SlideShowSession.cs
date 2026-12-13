@@ -173,8 +173,15 @@ namespace LiveWebPresenter.AddIn
 
         private PixelRect RectFor(WebShapeInfo info)
         {
-            var client = WindowFinder.SlideShowArea(Hwnd);
-            _lastClient = WindowFinder.ClientRect(Hwnd);
+            // Measure in the slide show window's own DPI context: a full-screen show window can be
+            // per-monitor aware while PowerPoint's thread is system aware, and Windows would otherwise
+            // return scaled coordinates (verified on a 100% monitor next to a 125% primary).
+            PixelRect client;
+            using (DpiScope.MatchWindow(Hwnd))
+            {
+                client = WindowFinder.SlideShowArea(Hwnd);
+                _lastClient = WindowFinder.ClientRect(Hwnd);
+            }
             var bounds = info.Config.FitToSlide ? LayoutMath.FitToSlide(SlideWidth, SlideHeight) : info.Bounds;
             return LayoutMath.MapToLetterboxedSlide(client.Width, client.Height, SlideWidth, SlideHeight, bounds);
         }
@@ -219,7 +226,8 @@ namespace LiveWebPresenter.AddIn
                 _pausedByState = false;
                 ShowSlide(_window);
             }
-            var client = WindowFinder.ClientRect(Hwnd);
+            PixelRect client;
+            using (DpiScope.MatchWindow(Hwnd)) client = WindowFinder.ClientRect(Hwnd);
             if (!client.Equals(_lastClient)) Reposition();
         }
 

@@ -40,12 +40,26 @@ function Test-Step([string]$name, [scriptblock]$body) {
 }
 function Assert([bool]$cond, [string]$msg) { if (-not $cond) { throw $msg } }
 function State { $script:api.GetState() | ConvertFrom-Json }
-function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
-    $deadline = (Get-Date).AddSeconds($seconds)
-    while ((Get-Date) -lt $deadline) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 300 }
-    return $false
-}
 function Show-Surfaces { @((State).Surfaces | Where-Object { $_.Mode -eq "slideshow" }) }
+# With "scale with slide", the page lays out at the shape's width in CSS pixels (points x 4/3),
+# whatever the screen, scaling or monitor. A wrong value means content drawn at the wrong size.
+# WebView2's outer window must be exactly as large as the surface; if it is smaller, the page is
+# clipped (happened on a monitor whose scaling differs from the primary one before the DPI fix).
+function Assert-NotClipped($surface) {
+    $sizes = [regex]::Matches($surface.Windows, '(\w[\w ]*?)=-?\d+,-?\d+ (\d+)x(\d+)')
+    $surf = $sizes | Where-Object { $_.Groups[1].Value -eq "surface" } | Select-Object -First 1
+    $outer = $sizes | Where-Object { $_.Groups[1].Value -eq "Chrome_WidgetWin_0" } | Select-Object -First 1
+    Assert ($surf -and $outer) "window diagnostics missing: $($surface.Windows)"
+    Assert ($surf.Groups[2].Value -eq $outer.Groups[2].Value -and $surf.Groups[3].Value -eq $outer.Groups[3].Value) "WebView2 window $($outer.Groups[2].Value)x$($outer.Groups[3].Value) inside surface $($surf.Groups[2].Value)x$($surf.Groups[3].Value)"
+    return "$($outer.Groups[2].Value)x$($outer.Groups[3].Value)"
+}
+
+function Assert-Viewport([string]$id, [double]$shapeWidthPts) {
+    $w = [double](Invoke-PageScript $api $id "window.innerWidth")
+    $expected = $shapeWidthPts * 4 / 3
+    Assert ([math]::Abs($w - $expected) / $expected -lt 0.03) "page viewport $w CSS px, expected about $([math]::Round($expected))"
+    return $w
+}
 
 $repo = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $testSite = Join-Path $repo "TestWebsite"
@@ -167,7 +181,9 @@ try {
         $ratioSurface = $s.Width / $s.Height
         Assert ([math]::Abs($ratioShape - $ratioSurface) -lt 0.02) "aspect $ratioSurface vs $ratioShape"
         Save-WindowScreenshot $showHwnd (Join-Path $out "show-local-site.png")
-        "aspect ratio matches ($([math]::Round($ratioSurface,3))); screenshot show-local-site.png"
+        $vw = Assert-Viewport $localId $shape.Width
+        $px = Assert-NotClipped (Show-Surfaces | Where-Object { $_.Id -eq $localId })
+        "WebView2 fills the surface ($px device px); aspect ratio matches ($([math]::Round($ratioSurface,3))); page viewport $vw CSS px; screenshot show-local-site.png"
     }
 
     Test-Step "Test website feature checks (inside PowerPoint)" {
@@ -252,9 +268,13 @@ try {
                 $fs = $settings.Run()
                 try {
                     Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Visible -and $_.Loaded }).Count -eq 1 } 25) "not shown"
+                    Start-Sleep -Seconds 2
                     $s = Show-Surfaces | Where-Object { $_.Id -eq $localId }
                     Save-WindowScreenshot ([long]$s.Parent) (Join-Path $out ("fullscreen-" + $(if ($presenter) { "presenter" } else { "plain" }) + ".png"))
-                    "shown $($s.ScreenWidth)x$($s.ScreenHeight) at ($($s.ScreenX),$($s.ScreenY)) on the audience screen"
+                    $vw = Assert-Viewport $localId $pres.Slides(1).Shapes(1).Width
+                    $px = Assert-NotClipped $s
+                    $mon = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point ($s.ScreenX + 5), ($s.ScreenY + 5)))
+                    "on monitor $($mon.DeviceName) ($($mon.Bounds.Width)x$($mon.Bounds.Height)); WebView2 fills the surface ($px device px); page viewport $vw CSS px"
                 } finally { $fs.View.Exit(); Start-Sleep -Seconds 1 }
             }
         }

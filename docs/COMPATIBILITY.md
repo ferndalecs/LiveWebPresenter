@@ -8,7 +8,7 @@ Legend: **Tested** = verified on real software (see TEST_RESULTS.md) · **Partia
 | PowerPoint version | 32-bit | 64-bit |
 |--------------------|--------|--------|
 | 2021               | Not tested | Not tested (same build family as 2021 LTSC) |
-| 2021 LTSC          | Not tested | **Tested** (16.0.14334.21048, Click-to-Run): 21/21 integration scenarios, installer install/uninstall. Full-screen and Presenter View not yet run (see TEST_RESULTS.md) |
+| 2021 LTSC          | Not tested | **Tested** (16.0.14334.21048, Click-to-Run): 23/23 integration scenarios incl. full-screen and Presenter View on two monitors with different scaling; installer install/uninstall |
 | 2024               | Not tested | Not tested |
 | 2024 LTSC          | Not tested | Not tested |
 | Microsoft 365      | Not tested | Not tested |
@@ -42,6 +42,6 @@ not supported in that format: use .pptx.
 |---|---|
 | Windowed ("browsed by an individual") show at 125% scaling | **Tested** — pixel-accurate placement verified from a screenshot |
 | Editing view at 125% scaling | **Tested** — live page aligned with the shape |
-| Full screen, Presenter View, two monitors | Not tested (supported by design; `run-integration.cmd -FullScreen`) |
-| Mixed DPI across monitors, display swap | Not tested |
+| Full screen and Presenter View, two monitors (audience on a 100% monitor, primary 125%) | **Tested** — page fills its shape exactly (verified with a capture of the audience monitor) |
+| Swapping displays / moving a running show between monitors | Not tested (window events trigger re-placement by design) |
 | 4:3 slides | Unit-tested maths only (letterbox/pillarbox) |

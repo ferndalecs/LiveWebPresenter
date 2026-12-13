@@ -14,7 +14,6 @@ namespace LiveWebPresenter.UI
 
         public NavigationBar()
         {
-            Dock = DockStyle.Top;
             Height = 32;
             BackColor = Theme.Surface;
             ForeColor = Theme.Text;

@@ -56,11 +56,14 @@ namespace LiveWebPresenter.Browser
             BackColor = Theme.Surface;
             SetStyle(ControlStyles.ContainerControl, true);
 
-            _webHost.Dock = DockStyle.Fill;
+            // Children are laid out natively (LayoutNative), not by WinForms docking: see LayoutNative.
+            _webHost.Dock = DockStyle.None;
             _webHost.BackColor = Color.White;
             _webHost.Resize += (s, e) => SyncControllerBounds();
 
             _overlay.Visible = false;
+            _overlay.Dock = DockStyle.None;
+            _overlay.VisibleChanged += (s, e) => { if (_overlay.Visible) LayoutNative(); };
             _overlay.RetryClicked += (s, e) => { _autoRecoveries = 0; var _ = RecoverAsync(); };
             _overlay.EditClicked += (s, e) => EditRequested?.Invoke(this, EventArgs.Empty);
             _overlay.OpenExternalClicked += (s, e) => OpenExternal();
@@ -105,7 +108,43 @@ namespace LiveWebPresenter.Browser
             _overlay.BringToFront();
             _toast.BringToFront();
             _soundHint.BringToFront();
-            Resize += (s, e) => LayoutFloating();
+            Resize += (s, e) => { LayoutNative(); LayoutFloating(); };
+        }
+
+        private const int WM_SIZE = 0x0005;
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_SIZE) LayoutNative();
+        }
+
+        /// <summary>
+        /// Positions the navigation bar, web host and overlay in real device pixels, measured in the
+        /// surface's own DPI context. WinForms docking caches sizes in one DPI space and applies them in
+        /// another when the window's DPI awareness differs from PowerPoint's thread (full-screen show on
+        /// a monitor with different scaling), which clipped the page to 80% (verified, now fixed).
+        /// </summary>
+        private void LayoutNative()
+        {
+            if (_disposed || !IsHandleCreated) return;
+            using (DpiScope.MatchWindow(Handle))
+            {
+                NativeMethods.RECT r;
+                if (!NativeMethods.GetClientRect(Handle, out r)) return;
+                int w = Math.Max(1, r.Width), h = Math.Max(1, r.Height), navH = 0;
+                const uint flags = NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE;
+                if (_nav != null && _nav.IsHandleCreated)
+                {
+                    uint dpi = 96;
+                    try { dpi = NativeMethods.GetDpiForWindow(Handle); } catch { }
+                    navH = (int)Math.Round(32 * (dpi == 0 ? 96 : dpi) / 96.0);
+                    NativeMethods.SetWindowPos(_nav.Handle, IntPtr.Zero, 0, 0, w, navH, flags);
+                }
+                if (_webHost.IsHandleCreated) NativeMethods.SetWindowPos(_webHost.Handle, IntPtr.Zero, 0, navH, w, Math.Max(1, h - navH), flags);
+                if (_overlay.IsHandleCreated) NativeMethods.SetWindowPos(_overlay.Handle, IntPtr.Zero, 0, 0, w, h, flags);
+            }
+            SyncControllerBounds();
         }
 
         // ---- public state -------------------------------------------------------------------
@@ -189,16 +228,37 @@ namespace LiveWebPresenter.Browser
             if (_inFullScreen) { _boundsBeforeFullScreen = rect; return; }
             bool moved = !_bounds.Equals(rect);
             _bounds = rect;
-            NativeMethods.SetWindowPos(Handle, NativeMethods.HWND_TOP, rect.X, rect.Y, Math.Max(1, rect.Width), Math.Max(1, rect.Height),
-                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOOWNERZORDER);
-            if (moved) { try { _controller?.NotifyParentWindowPositionChanged(); } catch { } }
-            ApplyZoom();
+            using (DpiScope.MatchWindow(Handle))
+                NativeMethods.SetWindowPos(Handle, NativeMethods.HWND_TOP, rect.X, rect.Y, Math.Max(1, rect.Width), Math.Max(1, rect.Height),
+                    NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOOWNERZORDER);
+            if (moved) { try { using (DpiScope.MatchWindow(Handle)) _controller?.NotifyParentWindowPositionChanged(); } catch { } }
+            LayoutNative();
+        }
+
+        /// <summary>
+        /// The web host panel's client size in real device pixels. WinForms' ClientRectangle is read on
+        /// PowerPoint's (system-DPI-aware) thread and is scaled when the window is per-monitor aware, as a
+        /// full-screen slide show on a monitor with different scaling is; measuring in the window's own
+        /// DPI context gives the true size (verified on a 100% monitor next to a 125% primary).
+        /// </summary>
+        private Rectangle HostPixels()
+        {
+            if (!_webHost.IsHandleCreated) return _webHost.ClientRectangle;
+            using (DpiScope.MatchWindow(_webHost.Handle))
+            {
+                NativeMethods.RECT r;
+                if (NativeMethods.GetClientRect(_webHost.Handle, out r)) return new Rectangle(0, 0, r.Width, r.Height);
+            }
+            return _webHost.ClientRectangle;
         }
 
         private void SyncControllerBounds()
         {
             if (_controller == null || _controllerDead) return;
-            try { _controller.Bounds = _webHost.ClientRectangle; } catch (Exception ex) { Log.Warn("Bounds update failed: " + ex.Message); }
+            // WebView2 resizes its own top window in the caller's DPI context, so set the bounds from the
+            // host window's context (otherwise its window was scaled to 80% and clipped the page; verified).
+            try { using (DpiScope.MatchWindow(_webHost.Handle)) _controller.Bounds = HostPixels(); }
+            catch (Exception ex) { Log.Warn("Bounds update failed: " + ex.Message); }
             ApplyZoom();
         }
 
@@ -405,15 +465,81 @@ namespace LiveWebPresenter.Browser
 
             _controller = controller;
             _controllerDead = false;
+            LayoutNative();
             _core = controller.CoreWebView2;
             _suspended = false;
             ConfigureCore();
-            _controller.Bounds = _webHost.ClientRectangle;
+            ApplyDpiMode();
+            using (DpiScope.MatchWindow(_webHost.Handle)) _controller.Bounds = HostPixels();
             _controller.IsVisible = IsShown;
             try { _controller.DefaultBackgroundColor = Color.White; } catch { }
             ApplyZoom();
             return true;
         }
+
+        /// <summary>
+        /// PowerPoint's windows are system-DPI aware, so on a monitor whose scaling differs from the
+        /// primary one Windows scales the whole window bitmap. WebView2 must then render at the
+        /// window's (system) DPI rather than detect the monitor's, or its content is drawn at the wrong
+        /// size inside its frame (verified: 80% size on a 100% monitor next to a 125% primary).
+        /// Per-monitor aware hosts keep WebView2's own monitor detection.
+        /// </summary>
+        private void ApplyDpiMode()
+        {
+            try
+            {
+                int awareness = NativeMethods.GetAwarenessFromDpiAwarenessContext(NativeMethods.GetWindowDpiAwarenessContext(Handle));
+                uint dpi = NativeMethods.GetDpiForWindow(Handle);
+                int mode = DpiTestOverride;
+                Log.Info($"DPI: window awareness={awareness} dpi={dpi} webview raster={_controller.RasterizationScale} detect={_controller.ShouldDetectMonitorScaleChanges} override={mode}");
+                if (mode == 1 || (mode == 0 && awareness == 2)) return; // keep WebView2's own monitor detection
+                _controller.ShouldDetectMonitorScaleChanges = false;
+                _controller.RasterizationScale = (dpi == 0 ? 96 : dpi) / 96.0;
+                Log.Info("DPI: raster set to " + _controller.RasterizationScale);
+            }
+            catch (Exception ex) { Log.Info("DPI mode not applied: " + ex.Message); }
+        }
+
+        /// <summary>Test-only switch (HKCU\Software\LiveWebPresenter\DpiMode): 0 auto, 1 WebView2 default, 2 window DPI.</summary>
+        private static int DpiTestOverride
+        {
+            get
+            {
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\LiveWebPresenter"))
+                        return k?.GetValue("DpiMode") is int v ? v : 0;
+                }
+                catch { return 0; }
+            }
+        }
+
+        /// <summary>Diagnostics: real window rectangles (device pixels) of this surface and the WebView2 windows inside it.</summary>
+        public string DescribeWindows()
+        {
+            if (!IsHandleCreated) return "";
+            var sb = new System.Text.StringBuilder();
+            using (DpiScope.MatchWindow(Handle))
+            {
+                Action<string, IntPtr> add = (name, h) =>
+                {
+                    NativeMethods.RECT r; NativeMethods.GetWindowRect(h, out r);
+                    int aw = -1; try { aw = NativeMethods.GetAwarenessFromDpiAwarenessContext(NativeMethods.GetWindowDpiAwarenessContext(h)); } catch { }
+                    sb.Append(name).Append('=').Append(r.Left).Append(',').Append(r.Top).Append(' ').Append(r.Width).Append('x').Append(r.Height)
+                      .Append(" aw").Append(aw).Append("; ");
+                };
+                add("surface", Handle);
+                if (_webHost.IsHandleCreated)
+                {
+                    add("host", _webHost.Handle);
+                    NativeMethods.EnumChildWindows(_webHost.Handle, (h, l) => { add(NativeMethods.ClassNameOf(h), h); return true; }, IntPtr.Zero);
+                }
+            }
+            try { if (_controller != null) sb.Append("bounds=").Append(_controller.Bounds.ToString()); } catch { }
+            return sb.ToString();
+        }
+
+        public double CurrentRasterizationScale { get { try { return _controller?.RasterizationScale ?? 0; } catch { return 0; } } }
 
         private void ConfigureCore()
         {
@@ -669,7 +795,8 @@ namespace LiveWebPresenter.Browser
             {
                 // A page element (usually a video) asked for full screen: fill the whole PowerPoint window.
                 _boundsBeforeFullScreen = _bounds;
-                var client = WindowFinder.ClientRect(ParentHwnd);
+                PixelRect client;
+                using (DpiScope.MatchWindow(ParentHwnd)) client = WindowFinder.ClientRect(ParentHwnd);
                 _inFullScreen = false;
                 Place(client);
                 _inFullScreen = true;
@@ -726,7 +853,7 @@ namespace LiveWebPresenter.Browser
             {
                 double raster = 1.0;
                 try { raster = _controller.RasterizationScale; } catch { }
-                double z = LayoutMath.EffectiveZoom(_webHost.ClientSize.Width, ShapeWidthPoints, raster, Config.ZoomPercent, Config.ScaleWithSlide);
+                double z = LayoutMath.EffectiveZoom(HostPixels().Width, ShapeWidthPoints, raster, Config.ZoomPercent, Config.ScaleWithSlide);
                 if (Math.Abs(_controller.ZoomFactor - z) > 0.001) _controller.ZoomFactor = z;
                 LastZoomFactor = z;
             }
@@ -760,7 +887,7 @@ namespace LiveWebPresenter.Browser
 
         private void AddNavigationBar()
         {
-            _nav = new NavigationBar();
+            _nav = new NavigationBar { Dock = DockStyle.None };
             _nav.BackClicked += (s, e) => { try { if (_core?.CanGoBack == true) _core.GoBack(); } catch { } };
             _nav.ForwardClicked += (s, e) => { try { if (_core?.CanGoForward == true) _core.GoForward(); } catch { } };
             _nav.ReloadClicked += (s, e) => Reload(false);
@@ -773,6 +900,7 @@ namespace LiveWebPresenter.Browser
             _toast.BringToFront();
             _soundHint.BringToFront();
             UpdateNav();
+            LayoutNative();
         }
 
         private void UpdateNav()

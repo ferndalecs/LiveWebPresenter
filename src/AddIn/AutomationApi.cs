@@ -139,6 +139,7 @@ namespace LiveWebPresenter.AddIn
                 Muted = s.IsEffectivelyMuted, PlayingAudio = s.IsPlayingAudio, Navigations = s.SuccessfulNavigations,
                 X = r.X, Y = r.Y, Width = r.Width, Height = r.Height, ScreenX = screen.Left, ScreenY = screen.Top,
                 ScreenWidth = screen.Width, ScreenHeight = screen.Height, Zoom = Math.Round(s.LastZoomFactor, 3),
+                Raster = Math.Round(s.CurrentRasterizationScale, 3), Windows = s.DescribeWindows(), WindowDpi = s.IsHandleCreated ? (int)NativeMethods.GetDpiForWindow(s.Handle) : 0,
                 Parent = s.ParentHwnd.ToInt64(), SlideId = show?.CurrentSlideId ?? 0,
             };
         }
@@ -209,10 +210,11 @@ namespace LiveWebPresenter.AddIn
 
         [DataContract] private sealed class SurfaceDto
         {
-            [DataMember] public string Id, Mode, Error, Url;
+            [DataMember] public string Id, Mode, Error, Url, Windows;
             [DataMember] public bool Shown, Visible, Loaded, Muted, PlayingAudio;
             [DataMember] public int Navigations, X, Y, Width, Height, ScreenX, ScreenY, ScreenWidth, ScreenHeight, SlideId;
-            [DataMember] public double Zoom;
+            [DataMember] public double Zoom, Raster;
+            [DataMember] public int WindowDpi;
             [DataMember] public long Parent;
         }
     }

@@ -34,6 +34,12 @@
   `NUIScrollbar` and centres the slide in the rest, which the placement accounts for.
 - **Shutdown (verified):** wrappers on PowerPoint objects are released after a show ends and when a
   presentation closes; otherwise PowerPoint can keep running invisibly after it is closed.
+- **Mixed DPI (verified, bug found and fixed):** PowerPoint's thread and editing windows are system
+  DPI aware, but the full-screen slide show window is per-monitor aware. Windows scales coordinates
+  for calls made in the "wrong" context, so on a monitor whose scaling differs from the primary the page
+  was clipped to 80%. All geometry (client rectangles, SetWindowPos of the surface and its children,
+  WebView2 controller bounds) is now done inside `DpiScope.MatchWindow(target)`, and the surface lays
+  out its children natively instead of with WinForms docking.
 - **Child windows and DPI:** a child window must share its parent's DPI awareness. Surfaces are
   created inside a `DpiScope` matching the PowerPoint window (`GetWindowDpiAwarenessContext`), so
   coordinates are device pixels in the parent's client space on every monitor and scaling.

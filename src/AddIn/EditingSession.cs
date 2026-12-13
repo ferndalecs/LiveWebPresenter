@@ -97,7 +97,9 @@ namespace LiveWebPresenter.AddIn
                 if (!Surface.Visible && Surface.IsShown) Surface.Visible = true;
 
                 Surface.AttachTo(_pane);
-                Surface.Place(WindowFinder.ScreenToClient(_pane, screen));
+                PixelRect local;
+                using (DpiScope.MatchWindow(_pane)) local = WindowFinder.ScreenToClient(_pane, screen);
+                Surface.Place(local);
                 return true;
             }
             catch (Exception ex)
