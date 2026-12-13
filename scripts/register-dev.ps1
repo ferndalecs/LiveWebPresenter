@@ -20,6 +20,14 @@ $addin  = "HKCU:\Software\Microsoft\Office\PowerPoint\Addins\$progId"
 
 if ($Unregister) {
     foreach ($k in $roots + @("HKCU:\Software\Classes\$progId", $addin, "HKCU:\Software\LiveWebPresenter")) { if (Test-Path $k) { Remove-Item $k -Recurse -Force } }
+    # Undo -DevMode: switch the diagnostic log off again and remove the start-up trace.
+    $data = Join-Path $env:LOCALAPPDATA "LiveWebPresenter"
+    $settings = Join-Path $data "settings.json"
+    if (Test-Path $settings) {
+        $json = Get-Content $settings -Raw
+        if ($json -match '"DiagnosticLogging":true') { ($json -replace '"DiagnosticLogging":true', '"DiagnosticLogging":false') | Set-Content -Encoding UTF8 -NoNewline $settings }
+    }
+    Remove-Item (Join-Path $data "startup-trace.txt") -ErrorAction SilentlyContinue
     Write-Host "LiveWeb Presenter unregistered for $env:USERNAME."
     return
 }

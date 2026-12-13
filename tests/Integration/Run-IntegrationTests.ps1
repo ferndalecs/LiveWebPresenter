@@ -231,6 +231,29 @@ try {
         "same page instance (1 navigation); page-load counter $loads"
     }
 
+    Test-Step "Slide controls: bar appears, Next button changes slide" {
+        Assert ($api.SlideShowControl($localId, "showbar")) "control bar did not appear"
+        Assert ((Show-Surfaces | Where-Object { $_.Id -eq $localId }).SlideBar) "bar not reported visible"
+        Start-Sleep -Milliseconds 300
+        Save-WindowScreenshot $showHwnd (Join-Path $out "slide-bar.png")
+        $null = $api.SlideShowControl($localId, "next")
+        Assert (Wait-Until { $show.View.CurrentShowPosition -eq 2 } 5) "still on slide $($show.View.CurrentShowPosition)"
+        $show.View.GotoSlide(1)
+        Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).Shown } 10) "page not back"
+        "bar shown; Next moved to slide 2"
+    }
+
+    Test-Step "Clicker key (Page Down) inside the page advances the slide" {
+        $null = $api.SlideShowControl($localId, "focus")    # the page has the keyboard, as after clicking into it
+        Start-Sleep -Milliseconds 500
+        if (-not (Test-PowerPointFocused)) { return "SKIP: PowerPoint is not the focused window, so no keystrokes were sent (verify by hand: Page Down while using a page)" }
+        Send-KeyToPowerPoint "{PGDN}"
+        Assert (Wait-Until { (Invoke-Com { $show.View.CurrentShowPosition }) -eq 2 } 5) "Page Down did not advance (slide $($show.View.CurrentShowPosition))"
+        $show.View.GotoSlide(1)
+        Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).Shown } 10) "page not back"
+        "real Page Down keystroke while the page had focus moved to slide 2"
+    }
+
     Test-Step "Rapid slide changes leave only the current slide's page" {
         foreach ($i in 1..12) { $show.View.GotoSlide((($i % 4) + 1)); Start-Sleep -Milliseconds 120 }
         $show.View.GotoSlide(3)
@@ -253,9 +276,30 @@ try {
     }
 
     Test-Step "Ending the show removes every browser window" {
-        $show.View.Exit()
+        $show.View.GotoSlide(1)
+        Assert (Wait-Until { (Show-Surfaces | Where-Object { $_.Id -eq $localId }).Shown } 10) "page not shown"
+        $null = $api.SlideShowControl($localId, "end")   # the control bar's End button
         Assert (Wait-Until { (State).SlideShows -eq 0 -and @((State).Surfaces).Count -eq 0 } 10) "left: $($api.GetState())"
         "no slide show surfaces remain"
+    }
+
+    Test-Step "Esc twice inside the page ends the slide show" {
+        Start-Sleep -Seconds 2
+        $esc = Invoke-Com { $settings.Run() }
+        try {
+            Assert (Wait-Until { @(Show-Surfaces | Where-Object { $_.Id -eq $localId -and $_.Shown -and $_.Loaded }).Count -eq 1 } 25) "page not shown"
+            $null = Invoke-Com { $api.SlideShowControl($localId, "focus") }
+            Start-Sleep -Milliseconds 500
+            if (-not (Test-PowerPointFocused)) { return "SKIP: PowerPoint is not the focused window, so no keystrokes were sent (verify by hand: Esc twice while using a page)" }
+            Send-KeyToPowerPoint "{ESC}"
+            Start-Sleep -Milliseconds 400
+            Send-KeyToPowerPoint "{ESC}"
+            Assert (Wait-Until { (State).SlideShows -eq 0 } 8) "show still running"
+            "real Esc, Esc keystrokes ended the show"
+        } finally {
+            try { foreach ($w in @($ppt.SlideShowWindows)) { $w.View.Exit() } } catch { }
+            $null = Wait-Until { (State).SlideShows -eq 0 } 5
+        }
     }
 
     if ($FullScreen) {

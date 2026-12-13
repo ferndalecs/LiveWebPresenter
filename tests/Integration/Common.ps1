@@ -33,7 +33,9 @@ public static class LwpWin { [StructLayout(LayoutKind.Sequential)] public struct
   public static string ClassOf(IntPtr h) { var sb = new System.Text.StringBuilder(256); GetClassName(h, sb, 256); return sb.ToString(); }
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
-  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx); }
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid); }
 "@
 
 # Per-monitor DPI aware, so window rectangles and captures use real device pixels at any scaling.
@@ -103,4 +105,34 @@ function Wait-Until([scriptblock]$cond, [int]$seconds = 20) {
     $deadline = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $deadline) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 300 }
     return $false
+}
+
+
+# Real keystrokes (like a keyboard or presentation clicker), sent ONLY when the focused window
+# belongs to PowerPoint, so nothing can be typed into another application.
+function Test-PowerPointFocused {
+    $pid2 = 0
+    [void][LwpWin]::GetWindowThreadProcessId([LwpWin]::GetForegroundWindow(), [ref]$pid2)
+    $p = Get-Process -Id $pid2 -ErrorAction SilentlyContinue
+    return [bool]($p -and $p.ProcessName -eq "POWERPNT")
+}
+
+function Send-KeyToPowerPoint([string]$keys) {
+    $pid2 = 0
+    [void][LwpWin]::GetWindowThreadProcessId([LwpWin]::GetForegroundWindow(), [ref]$pid2)
+    $p = Get-Process -Id $pid2 -ErrorAction SilentlyContinue
+    if (-not $p -or $p.ProcessName -ne "POWERPNT") { throw "Not sending keys: the focused window is not PowerPoint ($($p.ProcessName))." }
+    [System.Windows.Forms.SendKeys]::SendWait($keys)
+}
+
+# PowerPoint rejects COM calls while it is busy (RPC_E_CALL_REJECTED / RPC_E_SERVERCALL_RETRYLATER): retry.
+function Invoke-Com([scriptblock]$call, [int]$attempts = 20) {
+    for ($i = 1; ; $i++) {
+        try { return & $call }
+        catch {
+            $hr = $_.Exception.HResult
+            if ($i -ge $attempts -or ($hr -ne -2147418111 -and $hr -ne -2147417846)) { throw }
+            Start-Sleep -Milliseconds 300
+        }
+    }
 }

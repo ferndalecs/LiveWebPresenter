@@ -17,7 +17,7 @@ namespace LiveWebPresenter.UI
     internal sealed class SettingsDialog : Form
     {
         private readonly GlobalSettings _s = SettingsStore.Load();
-        private readonly CheckBox _autoplay, _preload, _escape, _downloads, _soundHint, _ask, _logging;
+        private readonly CheckBox _autoplay, _preload, _escape, _downloads, _soundHint, _ask, _logging, _slideBar, _clicker;
         private readonly ComboBox _popups = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, AccessibleName = "Pop-up windows" };
         private readonly NumericUpDown _maxLive = new NumericUpDown { Minimum = 2, Maximum = 32, Width = 60, AccessibleName = "Maximum live pages" };
         private readonly ListBox _trusted = new ListBox { Height = 96, Width = 420, AccessibleName = "Trusted sources", IntegralHeight = false };
@@ -41,8 +41,10 @@ namespace LiveWebPresenter.UI
             _autoplay = Check("Let pages play sound and video without a click first", "Applies after PowerPoint restarts. When off, browsers' normal autoplay rules apply.", _s.AllowAutoplayWithSound);
             _soundHint = Check("Show a hint when a page needs a click before it can play sound", null, _s.ShowSoundHint);
             _preload = Check("Load the next slide's web pages in advance", "Pages appear instantly, at the cost of some memory.", _s.PreloadNextSlide);
-            _escape = Check("Esc inside a page returns the keyboard to PowerPoint", "The page still receives that Esc; the next Esc reaches PowerPoint.", _s.EscapeReturnsFocus);
-            root.Controls.AddRange(new Control[] { _autoplay, _soundHint, _preload, _escape });
+            _escape = Check("Esc inside a page returns the keyboard to PowerPoint (press it twice to end the show)", "The page still receives that Esc.", _s.EscapeReturnsFocus);
+            _slideBar = Check("Show slide controls (Previous / Next / End) over live pages when the mouse moves", "A small bar that hides itself after a few seconds.", _s.ShowSlideShowControls);
+            _clicker = Check("Page Down / Page Up change slides even while a page is being used", "Presentation clickers send these keys. Arrow keys always go to the page.", _s.ClickerKeysControlSlideShow);
+            root.Controls.AddRange(new Control[] { _autoplay, _soundHint, _preload, _escape, _slideBar, _clicker });
             _maxLive.Value = _s.MaxLiveBrowsers;
             root.Controls.Add(Row("Keep at most", _maxLive, "live pages in memory during a slide show"));
 
@@ -128,6 +130,8 @@ namespace LiveWebPresenter.UI
             _s.ShowSoundHint = _soundHint.Checked;
             _s.PreloadNextSlide = _preload.Checked;
             _s.EscapeReturnsFocus = _escape.Checked;
+            _s.ShowSlideShowControls = _slideBar.Checked;
+            _s.ClickerKeysControlSlideShow = _clicker.Checked;
             _s.MaxLiveBrowsers = (int)_maxLive.Value;
             _s.Popups = (PopupBehavior)Math.Max(0, _popups.SelectedIndex);
             _s.AllowDownloads = _downloads.Checked;

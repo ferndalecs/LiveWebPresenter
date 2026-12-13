@@ -16,7 +16,8 @@ cookies or page contents). Logs: `%LOCALAPPDATA%\LiveWebPresenter\Logs`. The scr
 | Local website: "files are missing" | The folder was moved, or the presentation was copied without embedding | Edit → choose the folder again and tick *Embed*. |
 | No sound | Object muted / *Allow audio* off / autoplay needs a click | Unmute; check Advanced settings; click inside the page once; check Settings → sound option (restart PowerPoint after changing it). |
 | Sound continues on another slide | *Stop audio when leaving the slide* turned off for that object | Turn it back on in Advanced settings. |
-| Arrow keys / clicker scroll the page instead of advancing | The page has keyboard focus | Press Esc once or click the slide outside the page. |
+| Arrow keys scroll the page instead of advancing | The page has keyboard focus (arrows belong to the page) | Use Page Down / your clicker, the control bar (move the mouse), Esc once, or click the slide outside the page. |
+| Clicker scrolls the page | *Page Down / Page Up change slides…* is off in Settings | Turn it back on. |
 | Live page covers text or shapes | Live pages are always on top while live | Move overlapping content, see Architecture → limitations. |
 | Website looks too small/large | Page zoom / scaling | Page Zoom menu, or untick *Scale page with the slide*. |
 | A site refuses to load in other embedding tools but works here | Expected: LiveWeb uses top-level navigation, not iframes | — |

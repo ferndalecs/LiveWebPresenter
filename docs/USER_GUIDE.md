@@ -56,8 +56,10 @@ picture for a moment and then becomes live. It hides as soon as you go to anothe
 | You want to… | Do this |
 |---|---|
 | Use the website | Click inside it, scroll, type |
-| Go back to PowerPoint keys (arrows, clicker) | Click the slide outside the page, or press **Esc** once |
-| End the show | **Esc** (a second time if the page had focus) |
+| Next / previous slide while using a page | Move the mouse: a small bar appears at the bottom of the page with **‹ Previous**, the slide number, **Next ›** and **✕ End show**. It hides itself after a few seconds. |
+| Use a presentation clicker | It just works: **Page Down / Page Up** change slides even while the page has the keyboard (arrow keys stay with the page, for games and forms) |
+| Give the keyboard back to PowerPoint | Press **Esc** once, or click the slide outside the page |
+| End the show | **Esc** twice, or **✕** on the bar |
 | Show a video full screen | Use the video's own full-screen button; it fills the slide show window |
 
 Loading problems are explained on the object with **Retry**, **Open in browser** and **Show saved

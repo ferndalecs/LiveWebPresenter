@@ -77,6 +77,17 @@ only while the slide show covered that whole monitor): the page fills the shape'
 Screenshots (`tests\Integration\results\*.png`) are rendered by PowerPoint's own window
 (PrintWindow), so they never contain other applications.
 
+### Slide show controls (added after user feedback)
+
+Windowed run, `run-integration.cmd`: **22 passed, 0 failed, 2 skipped**.
+
+| Scenario | Result | Detail |
+|---|---|---|
+| Control bar appears over a live page; its Next button changes the slide | Pass | Bar shown (screenshot `slide-bar.png`: ‹ 1 / 4 › ✕ at the bottom centre); slide 1 → 2 |
+| The bar's End button ends the show and removes all surfaces | Pass | |
+| Page Down (clicker) while the page has the keyboard | **Skipped** | Needs real keystrokes; the test only sends keys when PowerPoint is the focused window, and it was not (the tester's own app was). To verify by hand. |
+| Esc twice while the page has the keyboard | **Skipped** | Same reason. To verify by hand. |
+
 ### Installer (automated, `Test-Installer.ps1` and `Test-Bundle.ps1`, run unelevated)
 
 | Check | Result |

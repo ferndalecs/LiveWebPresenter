@@ -139,7 +139,7 @@ namespace LiveWebPresenter.AddIn
                 Muted = s.IsEffectivelyMuted, PlayingAudio = s.IsPlayingAudio, Navigations = s.SuccessfulNavigations,
                 X = r.X, Y = r.Y, Width = r.Width, Height = r.Height, ScreenX = screen.Left, ScreenY = screen.Top,
                 ScreenWidth = screen.Width, ScreenHeight = screen.Height, Zoom = Math.Round(s.LastZoomFactor, 3),
-                Raster = Math.Round(s.CurrentRasterizationScale, 3), Windows = s.DescribeWindows(), WindowDpi = s.IsHandleCreated ? (int)NativeMethods.GetDpiForWindow(s.Handle) : 0,
+                Raster = Math.Round(s.CurrentRasterizationScale, 3), Windows = s.DescribeWindows(), SlideBar = s.IsSlideBarVisible, WindowDpi = s.IsHandleCreated ? (int)NativeMethods.GetDpiForWindow(s.Handle) : 0,
                 Parent = s.ParentHwnd.ToInt64(), SlideId = show?.CurrentSlideId ?? 0,
             };
         }
@@ -161,6 +161,20 @@ namespace LiveWebPresenter.AddIn
             }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
             return token;
         }
+
+        /// <summary>Test hook: "next", "previous", "end" as if clicked on the page's control bar, or "key:NN" to send a virtual key to the page.</summary>
+        public bool SlideShowControl(string objectId, string action) => UiThread.Invoke(() =>
+        {
+            if (!TestHooksEnabled) throw new UnauthorizedAccessException("Test hooks are disabled.");
+            var surface = _c.Shows.Select(s => s.FindSurface(objectId)).FirstOrDefault(x => x != null);
+            if (surface == null) return false;
+            if (action.StartsWith("key:")) return surface.SendKeyToPageForTests(int.Parse(action.Substring(4)));
+            if (action == "showbar") { surface.ShowSlideBar(true, 4000); return surface.IsSlideBarVisible; }
+            if (action == "focus") { surface.FocusPage(); return true; }
+            var a = action == "next" ? UI.SlideAction.Next : action == "previous" ? UI.SlideAction.Previous : UI.SlideAction.End;
+            surface.ClickSlideBarForTests(a);
+            return true;
+        });
 
         public string GetResult(string token) => UiThread.Invoke(() =>
         {
@@ -211,7 +225,7 @@ namespace LiveWebPresenter.AddIn
         [DataContract] private sealed class SurfaceDto
         {
             [DataMember] public string Id, Mode, Error, Url, Windows;
-            [DataMember] public bool Shown, Visible, Loaded, Muted, PlayingAudio;
+            [DataMember] public bool Shown, Visible, Loaded, Muted, PlayingAudio, SlideBar;
             [DataMember] public int Navigations, X, Y, Width, Height, ScreenX, ScreenY, ScreenWidth, ScreenHeight, SlideId;
             [DataMember] public double Zoom, Raster;
             [DataMember] public int WindowDpi;

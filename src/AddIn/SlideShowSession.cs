@@ -86,6 +86,7 @@ namespace LiveWebPresenter.AddIn
                 var item = GetOrCreate(info);
                 if (item == null) continue;
                 item.Info = info;
+                item.Surface.SlideLabel = SlideLabel(slide);
                 item.Surface.Place(RectFor(info));
                 item.Surface.ShowSurface();
             }
@@ -94,6 +95,30 @@ namespace LiveWebPresenter.AddIn
             if (SettingsStore.Current.PreloadNextSlide) PreloadNext(slide);
             Evict(wantedKeys);
             _pausedByState = false;
+        }
+
+        private string SlideLabel(PowerPoint.Slide slide)
+        {
+            try { return slide.SlideIndex + " / " + _presentation.Slides.Count; } catch { return ""; }
+        }
+
+        /// <summary>Previous / Next / End from a page's control bar, clicker keys or double Esc.</summary>
+        private void OnSlideAction(UI.SlideAction action)
+        {
+            if (_disposed || _window == null) return;
+            try
+            {
+                var view = _window.View;
+                switch (action)
+                {
+                    case UI.SlideAction.Next: view.Next(); break;
+                    case UI.SlideAction.Previous: view.Previous(); break;
+                    case UI.SlideAction.End: view.Exit(); return;
+                }
+                // Give the keyboard back to PowerPoint so arrows / clicker keep working on the next slide.
+                if (NativeMethods.IsWindow(Hwnd)) NativeMethods.SetFocus(Hwnd);
+            }
+            catch (Exception ex) { Log.Warn("Slide action " + action + " failed: " + ex.Message); }
         }
 
         private static string KeyOf(WebShapeInfo i) => i.SlideId + ":" + i.ShapeId + ":" + i.Config.Id;
@@ -116,6 +141,7 @@ namespace LiveWebPresenter.AddIn
                 if (info.Config.IsLocal) surface.LocalSiteInfo = _owner.ResolveSite(_presentation, info.Config);
                 if (info.Config.UsePreviewWhenInactive) surface.PreviewImage = PreviewImages.Load(info.Shape, info.Config.Id);
                 surface.ShowPreviewRequested += (s, e) => surface.HideSurface();
+                surface.SlideActionRequested += (s, a) => OnSlideAction(a);
                 surface.AttachTo(Hwnd);
                 item = new LiveItem { Surface = surface, Info = info, RuntimeKey = key };
                 _items[key] = item;

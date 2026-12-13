@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -47,6 +47,12 @@ namespace LiveWebPresenter.Browser
         private PixelRect _bounds, _boundsBeforeFullScreen;
         private bool _inFullScreen;
         private Image _previewImage;
+        private SlideControlBar _slideBar;
+        private readonly Timer _barTimer = new Timer { Interval = 120 };
+        private NativeMethods.POINT _lastCursor;
+        private DateTime _lastMovementUtc = DateTime.MinValue;
+        private DateTime _lastEscapeUtc = DateTime.MinValue;
+        private DateTime _barPinnedUntilUtc = DateTime.MinValue;
 
         public BrowserSurface(WebPageConfig config, SurfaceMode mode)
         {
@@ -102,13 +108,75 @@ namespace LiveWebPresenter.Browser
 
             Controls.Add(_webHost);
             if (Config.ShowNavigationControls) AddNavigationBar();
+            if (mode == SurfaceMode.SlideShow && SettingsStore.Current.ShowSlideShowControls)
+            {
+                _slideBar = new SlideControlBar { Visible = false };
+                _slideBar.ActionRequested += (s, a) => RequestSlideAction(a);
+                Controls.Add(_slideBar);
+                _barTimer.Tick += (s, e) => UpdateSlideBar();
+            }
             Controls.Add(_overlay);
             Controls.Add(_toast);
             Controls.Add(_soundHint);
             _overlay.BringToFront();
             _toast.BringToFront();
             _soundHint.BringToFront();
+            _slideBar?.BringToFront();
             Resize += (s, e) => { LayoutNative(); LayoutFloating(); };
+        }
+
+        // ---- slide show control bar -----------------------------------------------------------
+
+        /// <summary>Raised (on the UI thread) when the presenter asks for the previous/next slide or to end the show.</summary>
+        public event EventHandler<SlideAction> SlideActionRequested;
+
+        public string SlideLabel { set { if (_slideBar != null) { _slideBar.SlideLabel = value; LayoutNative(); } } }
+
+        public bool IsSlideBarVisible => _slideBar != null && _slideBar.Visible;
+
+        private void RequestSlideAction(SlideAction action)
+        {
+            Log.Info("Slide control: " + action);
+            UiThread.Post(() => SlideActionRequested?.Invoke(this, action));
+        }
+
+        /// <summary>
+        /// Shows the bar while the mouse moves over the page and hides it after 2.5 s of stillness
+        /// (kept while the pointer is on the bar). Mouse moves over WebView2 never reach WinForms, so the
+        /// cursor position is sampled, only while this page is on screen in a slide show.
+        /// </summary>
+        private void UpdateSlideBar()
+        {
+            if (_slideBar == null || _disposed || !IsShown || !IsHandleCreated) return;
+            bool inside;
+            NativeMethods.POINT p;
+            using (DpiScope.MatchWindow(Handle))
+            {
+                NativeMethods.GetCursorPos(out p);
+                NativeMethods.RECT r;
+                NativeMethods.GetWindowRect(Handle, out r);
+                inside = p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+            }
+            bool moved = p.X != _lastCursor.X || p.Y != _lastCursor.Y;
+            _lastCursor = p;
+            if (inside && moved) _lastMovementUtc = DateTime.UtcNow;
+            bool show = _slideBar.IsHovered || DateTime.UtcNow < _barPinnedUntilUtc
+                     || (inside && (DateTime.UtcNow - _lastMovementUtc).TotalMilliseconds < 2500);
+            if (show != _slideBar.Visible) ShowSlideBar(show);
+        }
+
+        /// <summary>Shows the bar now and keeps it for <paramref name="pinMilliseconds"/> even without mouse movement.</summary>
+        public void ShowSlideBar(bool show, int pinMilliseconds = 0)
+        {
+            if (_slideBar == null) return;
+            _barPinnedUntilUtc = show && pinMilliseconds > 0 ? DateTime.UtcNow.AddMilliseconds(pinMilliseconds) : _barPinnedUntilUtc;
+            _slideBar.Visible = show;
+            if (show)
+            {
+                LayoutNative();
+                NativeMethods.SetWindowPos(_slideBar.Handle, NativeMethods.HWND_TOP, 0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            }
         }
 
         private const int WM_SIZE = 0x0005;
@@ -143,6 +211,16 @@ namespace LiveWebPresenter.Browser
                 }
                 if (_webHost.IsHandleCreated) NativeMethods.SetWindowPos(_webHost.Handle, IntPtr.Zero, 0, navH, w, Math.Max(1, h - navH), flags);
                 if (_overlay.IsHandleCreated) NativeMethods.SetWindowPos(_overlay.Handle, IntPtr.Zero, 0, 0, w, h, flags);
+                if (_slideBar != null && _slideBar.IsHandleCreated)
+                {
+                    uint dpi = 96;
+                    try { dpi = NativeMethods.GetDpiForWindow(Handle); } catch { }
+                    float scale = (dpi == 0 ? 96 : dpi) / 96f;
+                    var size = _slideBar.Measure(scale);
+                    int margin = (int)Math.Round(16 * scale);
+                    NativeMethods.SetWindowPos(_slideBar.Handle, IntPtr.Zero, Math.Max(0, (w - size.Width) / 2), Math.Max(0, h - size.Height - margin),
+                        size.Width, size.Height, flags);
+                }
             }
             SyncControllerBounds();
         }
@@ -279,6 +357,13 @@ namespace LiveWebPresenter.Browser
             IsShown = true;
             _hasBeenShown = true;
             Visible = true;
+            if (_slideBar != null)
+            {
+                // Briefly show the controls when the page appears, so presenters know they are there.
+                _lastMovementUtc = DateTime.MinValue;
+                ShowSlideBar(true, 3000);
+                _barTimer.Start();
+            }
             NativeMethods.SetWindowPos(Handle, NativeMethods.HWND_TOP, 0, 0, 0, 0,
                 NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
 
@@ -327,6 +412,8 @@ namespace LiveWebPresenter.Browser
             IsShown = false;
             if (IsHandleCreated) Visible = false;
             _soundHint.Visible = false;
+            _barTimer.Stop();
+            if (_slideBar != null) _slideBar.Visible = false;
             if (_controller == null || _controllerDead) return;
             try
             {
@@ -412,7 +499,7 @@ namespace LiveWebPresenter.Browser
                 _controller.IsVisible = IsShown;
                 _timeoutTimer.Interval = Math.Max(5, Config.LoadTimeoutSeconds) * 1000;
                 _timeoutTimer.Start();
-                Log.Info("Navigate " + Key + " → " + UrlRedactor.Redact(url));
+                Log.Info("Navigate " + Key + " â†’ " + UrlRedactor.Redact(url));
                 _core.Navigate(url);
             }
             catch (Exception ex)
@@ -538,6 +625,26 @@ namespace LiveWebPresenter.Browser
             try { if (_controller != null) sb.Append("bounds=").Append(_controller.Bounds.ToString()); } catch { }
             return sb.ToString();
         }
+
+        /// <summary>Test hook: sends a key press to the page's own window, as a keyboard or clicker would.</summary>
+        public bool SendKeyToPageForTests(int virtualKey)
+        {
+            if (!_webHost.IsHandleCreated) return false;
+            IntPtr target = IntPtr.Zero;
+            NativeMethods.EnumChildWindows(_webHost.Handle, (h, l) =>
+            {
+                if (NativeMethods.ClassNameOf(h) == "Chrome_RenderWidgetHostHWND") { target = h; return false; }
+                return true;
+            }, IntPtr.Zero);
+            if (target == IntPtr.Zero) return false;
+            FocusPage();
+            NativeMethods.PostMessage(target, NativeMethods.WM_KEYDOWN, new IntPtr(virtualKey), new IntPtr(1));
+            NativeMethods.PostMessage(target, NativeMethods.WM_KEYUP, new IntPtr(virtualKey), new IntPtr(unchecked((int)0xC0000001)));
+            return true;
+        }
+
+        /// <summary>Test hook: behaves exactly like clicking a button on the control bar.</summary>
+        public void ClickSlideBarForTests(SlideAction action) => RequestSlideAction(action);
 
         public double CurrentRasterizationScale { get { try { return _controller?.RasterizationScale ?? 0; } catch { return 0; } } }
 
@@ -702,7 +809,7 @@ namespace LiveWebPresenter.Browser
         {
             if (SettingsStore.Current.AllowDownloads) return;
             e.Cancel = true;
-            ShowToast("Downloads are turned off. You can allow them in LiveWeb → Settings.");
+            ShowToast("Downloads are turned off. You can allow them in LiveWeb â†’ Settings.");
         }
 
         private void OnLaunchingExternalUriScheme(object sender, CoreWebView2LaunchingExternalUriSchemeEventArgs e)
@@ -761,6 +868,15 @@ namespace LiveWebPresenter.Browser
         private void OnAcceleratorKeyPressed(object sender, CoreWebView2AcceleratorKeyPressedEventArgs e)
         {
             if (e.KeyEventKind != CoreWebView2KeyEventKind.KeyDown) return;
+            if (Mode == SurfaceMode.SlideShow && SettingsStore.Current.ClickerKeysControlSlideShow
+                && (e.VirtualKey == (uint)Keys.PageDown || e.VirtualKey == (uint)Keys.PageUp))
+            {
+                // Presentation clickers send Page Down / Page Up: keep them working while a page has focus.
+                e.Handled = true;
+                if (e.PhysicalKeyStatus.WasKeyDown == 0) // ignore auto-repeat
+                    RequestSlideAction(e.VirtualKey == (uint)Keys.PageDown ? SlideAction.Next : SlideAction.Previous);
+                return;
+            }
             if (e.VirtualKey != (uint)Keys.Escape) return;
             bool fullScreen = false;
             try { fullScreen = _core.ContainsFullScreenElement; } catch { }
@@ -772,8 +888,21 @@ namespace LiveWebPresenter.Browser
             }
             else if (SettingsStore.Current.EscapeReturnsFocus)
             {
-                // The page still sees this Escape; the next one reaches PowerPoint (and ends the show).
-                UiThread.Post(() => { ReturnFocusToPowerPoint(); EscapePressed?.Invoke(this, EventArgs.Empty); });
+                // The page still sees this Escape. Esc twice in quick succession ends the show, whether or
+                // not the second press reaches PowerPoint; a single Esc hands the keyboard to PowerPoint.
+                if ((DateTime.UtcNow - _lastEscapeUtc).TotalMilliseconds < 1500)
+                {
+                    _lastEscapeUtc = DateTime.MinValue;
+                    RequestSlideAction(SlideAction.End);
+                    return;
+                }
+                _lastEscapeUtc = DateTime.UtcNow;
+                UiThread.Post(() =>
+                {
+                    ReturnFocusToPowerPoint();
+                    ShowToast("Press Esc again to end the slide show");
+                    EscapePressed?.Invoke(this, EventArgs.Empty);
+                });
             }
         }
 
@@ -958,6 +1087,7 @@ namespace LiveWebPresenter.Browser
                 _spinnerDelay.Dispose();
                 _toastTimer.Dispose();
                 _hintTimer.Dispose();
+                _barTimer.Dispose();
                 try
                 {
                     if (_core != null && _mappedHost != null && !_controllerDead) _core.ClearVirtualHostNameToFolderMapping(_mappedHost);

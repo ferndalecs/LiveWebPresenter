@@ -36,6 +36,10 @@ namespace LiveWebPresenter.Models
         [DataMember(Order = 7)] public List<string> TrustedSources { get; set; }
         [DataMember(Order = 8)] public bool ShowSoundHint { get; set; }
         [DataMember(Order = 9)] public bool AskBeforeLoadingUnfamiliarContent { get; set; }
+        /// <summary>Auto-hiding Previous / Next / End show bar over live pages during slide shows.</summary>
+        [DataMember(Order = 10)] public bool ShowSlideShowControls { get; set; }
+        /// <summary>Page Down / Page Up (presentation clickers) change slides even while a page has the keyboard.</summary>
+        [DataMember(Order = 11)] public bool ClickerKeysControlSlideShow { get; set; }
 
         [OnDeserializing]
         private void OnDeserializing(StreamingContext c) { ApplyDefaults(); }
@@ -52,6 +56,8 @@ namespace LiveWebPresenter.Models
             TrustedSources = new List<string>();
             ShowSoundHint = true;
             AskBeforeLoadingUnfamiliarContent = true;
+            ShowSlideShowControls = true;
+            ClickerKeysControlSlideShow = true;
         }
 
         public GlobalSettings Normalize()

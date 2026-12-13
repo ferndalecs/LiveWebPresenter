@@ -82,6 +82,8 @@ namespace LiveWebPresenter.Interop
         [DllImport("user32.dll")] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
         public const int SM_CXVSCROLL = 2, SM_CYHSCROLL = 3;
+        [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static extern bool GetCursorPos(out POINT pt);
+        public const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
 
         [DllImport("user32.dll")]
         public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventDelegate proc, uint idProcess, uint idThread, uint flags);
