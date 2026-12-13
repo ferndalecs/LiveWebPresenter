@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -994,9 +994,7 @@ namespace LiveWebPresenter.Browser
             if (_core == null || _controllerDead || !_loadComplete || LastError != null) return false;
             try
             {
-                using (var fs = new FileStream(pngPath, FileMode.Create, FileAccess.Write))
-                    await _core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
-                return new FileInfo(pngPath).Length > 0;
+                return await PreviewCapture.CaptureAsync(_core, pngPath, CurrentRasterizationScale);
             }
             catch (Exception ex) { Log.Error("Capture failed", ex); return false; }
         }

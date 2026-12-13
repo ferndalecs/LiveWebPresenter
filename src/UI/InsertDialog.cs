@@ -622,8 +622,8 @@ namespace LiveWebPresenter.UI
                 {
                     await Task.Delay(700); // let late images and fonts arrive
                     string path = Path.Combine(AppPaths.Temp, "insert-" + Guid.NewGuid().ToString("N") + ".png");
-                    using (var fs = new FileStream(path, FileMode.Create))
-                        await _view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
+                    // High resolution: the small preview pane would otherwise give a blurry picture on the slide.
+                    await PreviewCapture.CaptureAsync(_view.CoreWebView2, path, DeviceDpi / 96.0);
                     PreviewPath = path;
                 }
                 else

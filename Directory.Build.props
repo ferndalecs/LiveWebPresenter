@@ -7,9 +7,9 @@
     <Company>LiveWeb Presenter Project</Company>
     <Product>LiveWeb Presenter</Product>
     <Copyright>Copyright (c) 2026 LiveWeb Presenter contributors. MIT License.</Copyright>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <FileVersion>1.0.1.0</FileVersion>
     <Deterministic>true</Deterministic>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <WarningLevel>4</WarningLevel>

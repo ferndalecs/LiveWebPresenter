@@ -101,6 +101,14 @@ Windowed run, `run-integration.cmd`: **22 passed, 0 failed, 2 skipped**.
 | `Setup.exe /quiet` install, Apps entry with repair/uninstall, `Setup.exe /uninstall` | **Pass** |
 | Setup.exe installing the WebView2 Runtime when missing | **Not tested** (runtime already present; the bundle detected it and skipped the step) |
 
+### 1.0.1: sharp preview pictures
+
+The preview picture in editing view was pixelated: it was captured from the Insert dialog's small
+preview pane (about 640 px wide) and stretched over the shape. Previews are now re-rendered by
+Chromium at high resolution (about 2400 px wide, any display scaling). Verified in PowerPoint:
+Capture Preview produced a 2400 x 1366 px picture with crisp text (integration suite 22 passed,
+0 failed, 2 skipped). Existing pictures stay as they are until *Capture Preview* is used.
+
 ### All-users installer (this PC switched to it)
 
 | Check | Result |

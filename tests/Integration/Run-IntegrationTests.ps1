@@ -349,7 +349,12 @@ try {
         $r = $null
         $null = Wait-Until { $script:r = $api.GetResult($token); [bool]$script:r } 40
         Assert ($script:r -eq "true") "result '$($script:r)'"
-        "preview captured from the live page"
+        # The picture must be high resolution (it was ~640 px wide from the Insert dialog before 1.0.1).
+        $png = Join-Path $env:LOCALAPPDATA ("LiveWebPresenter\Previews\" + $localId + ".png")
+        $img = [System.Drawing.Image]::FromFile($png)
+        $pw = $img.Width; $ph = $img.Height; $img.Dispose()
+        Assert ($pw -ge 2000) "preview only $pw x $ph px"
+        "preview captured from the live page at $pw x $ph px"
     }
 
     Test-Step "Unreachable website shows a friendly error (no blank rectangle)" {
